@@ -52,6 +52,18 @@ ZPE_FACTORS = {
         "PBE0",
         "DEF2-TZVP",
     ),
+    # Fitted 2026-12-02 from SEAMM job 6110 (ChemAI, analytic Hessians of the 22
+    # W4-2006 molecules): fit record fit_F_pbe0d4_tzvpp.txt (md5 7c843525) of the
+    # step2_pbe0 ZPE fit; leave-one-out 0.9796-0.9829, RMSD 1.137 -> 0.568 kJ/mol.
+    ("PBE0", "DEF2-TZVPP"): ZPEFactor(
+        0.9815,
+        "fitted to the anharmonic ZPVEs of 22 W4-2006 molecules with PBE0-D4/"
+        "def2-TZVPP analytic Hessians (SEAMM, 2026-12); leave-one-out "
+        "0.9796-0.9829",
+        "fitted on molecules of up to 6 atoms; an extrapolation for larger ones",
+        "PBE0",
+        "DEF2-TZVPP",
+    ),
     ("B2PLYP", "CC-PVTZ"): ZPEFactor(
         0.9863,
         "the CBH-ANL protocol's factor for B2PLYP-D3/cc-pVTZ harmonic ZPEs",

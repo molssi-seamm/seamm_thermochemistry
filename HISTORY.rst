@@ -1,6 +1,13 @@
 =======
 History
 =======
+2026.12.3 -- Enhancement: a fitted ZPE scale factor for PBE0-D4/def2-TZVPP
+    * ZPE_FACTORS has PBE0/def2-TZVPP, 0.9815, fitted like r2SCAN-3c's 0.9899 to the
+      anharmonic ZPVEs of 22 W4-2006 molecules from PBE0-D4/def2-TZVPP analytic Hessians
+      (leave-one-out 0.9796-0.9829; RMSD 1.14 -> 0.57 kJ/mol). Before, def2-TZVPP had
+      no factor. It carries the same caution as r2SCAN-3c's: fitted on molecules of up
+      to 6 atoms. PBE0/def2-TZVP keeps Truhlar's 0.975.
+
 2026.12.2 -- Bugfix: hypervalent species are checked, not refused; ClF2 is a doublet
     * check_structure() reported a species whose SMILES RDKit's valence rules refuse (a
       hypervalent centre: FBr(F)F, FBr(F)(F)(F)F, FCl(F)(F)(F)(F)(F)F, Cl[Cl-]Cl,
