@@ -1,6 +1,35 @@
 =======
 History
 =======
+2026.12.4 -- Bugfix: the harvest takes listed species whatever their system's name
+    * harvest_job() kept only systems named CBH:<SMILES> and skipped the others
+      silently, so a species the Thermochemistry step computed in place -- the
+      species-only path, and a CBH target -- was never harvested, though the job listed
+      it in its marker: such jobs came back with nothing harvested and nothing
+      skipped. With a list of species (the marker's), a system with another name is
+      now harvested if its structure, by canonical SMILES, is one of them, with the
+      store's usual checks (convergence, structure, hypervalent centres).
+    * Every system that is not harvested is reported in "skipped" with the reason,
+      never passed over silently: not in the job's list, or not a CBH species and no
+      list to match it against.
+    * The SMILES of an atom (no bond set) is found without writing to the job's
+      database, which the harvest opens read-only.
+    * A structure harvested as the job computed it -- a species-only record or a CBH
+      target, not the lowest of its conformers -- never takes a species' default key
+      unless the species has only one conformer (is_rigid: no rotatable bond, counting
+      OH, NH and COOH rotors but not symmetric tops such as CH3 or CF3; no non-aromatic
+      ring of four atoms or more; and 20 embeddings, seed 0xF00D, all within 0.1 Å of
+      one minimum). Otherwise it is stored as the conformer "as given: <job>/<system
+      name>" in the geometry and energy tables only, so it cannot pre-empt the lowest
+      conformer's rows for later CBH calculations.
+    * Such a structure is a candidate for a species' lowest conformer only if it is a
+      known optimized, converged minimum without imaginary modes; when it is chosen
+      over the default row it is said (the row's note, and the log).
+    * An "optimization converged" record of 0 or False (ORCA stores 0 or 1) now means
+      not converged; before, only "no" did, so a failed ORCA optimization that the
+      Thermochemistry step did not repeat counted as converged. No row in ChemAI's
+      store came from such a configuration.
+
 2026.12.3 -- Enhancement: a fitted ZPE scale factor for PBE0-D4/def2-TZVPP
     * ZPE_FACTORS has PBE0/def2-TZVPP, 0.9815, fitted like r2SCAN-3c's 0.9899 to the
       anharmonic ZPVEs of 22 W4-2006 molecules from PBE0-D4/def2-TZVPP analytic Hessians

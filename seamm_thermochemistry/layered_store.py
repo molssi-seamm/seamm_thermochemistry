@@ -36,7 +36,12 @@ report.
 import logging
 
 from .fragment_store import FragmentStore, official_store_path
-from .geometry_store import DUPLICATE_TOLERANCE, _as_list, same_model_chemistry
+from .geometry_store import (
+    DUPLICATE_TOLERANCE,
+    _as_list,
+    lowest_row,
+    same_model_chemistry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -195,21 +200,10 @@ class LayeredStore:
     @staticmethod
     def lowest(rows):
         """The lowest conformer (E + ZPE) of geometry rows, a tie within 0.1
-        kJ/mol going to the local layer (R4); None if none has E and ZPE."""
-        usable = [r for r in rows if r.get("E") is not None and r.get("ZPE")]
-        if not usable:
-            return None
-
-        def total(r):
-            return r["E"] + r["ZPE"]
-
-        best = min(usable, key=total)
-        local = [r for r in usable if r.get("layer", "local") == "local"]
-        if best.get("layer", "local") != "local" and local:
-            candidate = min(local, key=total)
-            if total(candidate) - total(best) <= DUPLICATE_TOLERANCE:
-                return candidate
-        return best
+        kJ/mol going to the local layer (R4); None if none has E and ZPE. A
+        structure "as given" counts only if it is a known minimum, and is said
+        when chosen (see :func:`.geometry_store.lowest_row`)."""
+        return lowest_row(rows)
 
     def energy(self, geometry_hash, *, prefer="local", **kwargs):
         """The energy row on a geometry at a level (see
