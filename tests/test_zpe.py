@@ -28,6 +28,18 @@ def test_factors():
     pbe0 = zpe_scale_factor("ORCA:DFT@PBE0-D4/def2-TZVP")
     assert pbe0.factor == 0.975 and "basis-mismatched" in pbe0.flag
     assert zpe_scale_factor("ORCA:DFT@B2PLYP-D3/cc-pVTZ").factor == 0.9863
+    # Fitted for def2-TZVPP (2026-12): the TZVPP key does not fall back to TZVP's
+    for level in (
+        "ORCA:DFT@PBE0-D4/def2-TZVPP",
+        "ORCA:DFT@PBE0-D4/bse:def2-TZVPP",
+        "ORCA:DFT@PBE0/def2-TZVPP",
+    ):
+        tzvpp = zpe_scale_factor(level)
+        assert tzvpp.factor == 0.9815, level
+        assert (tzvpp.method, tzvpp.basis) == ("PBE0", "DEF2-TZVPP")
+        assert "W4-2006" in tzvpp.source and "extrapolation" in tzvpp.flag
+        assert "basis-mismatched" not in tzvpp.flag
+    assert zpe_scale_factor("ORCA:DFT@PBE0-D4/def2-TZVP").factor == 0.975
     # Not in the table: no factor (the caller warns and uses 1)
     assert zpe_scale_factor("ORCA:DFT@PBE0-D4/def2-SVP") is None
     assert zpe_scale_factor("MOPAC:SQM@PM7") is None
