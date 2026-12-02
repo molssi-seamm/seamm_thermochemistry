@@ -1345,10 +1345,17 @@ def _imaginary_modes(properties, pattern="frequencies#*#*"):
 CONVERGED_PROPERTY = "optimization converged"
 
 
+#: The values of an "optimization converged" record that mean it did not: the
+#: Thermochemistry step's "no", and the 0 or False of a code's own record (ORCA
+#: stores an integer 0 or 1)
+NOT_CONVERGED = {"no", "0", "0.0", "false"}
+
+
 def _converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     """Whether the optimization of a configuration converged: False if any
-    record says "no", True if one says "yes" or "not optimized", None when there
-    is no record (results from before it was recorded)."""
+    record says it did not ("no", 0 or False, see NOT_CONVERGED), True if one
+    says "yes", 1 or "not optimized", None when there is no record (results from
+    before it was recorded)."""
     try:
         values = properties.get(pattern=pattern, match="glob")
     except Exception:  # pragma: no cover
@@ -1359,7 +1366,7 @@ def _converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     for value in values.values():
         if isinstance(value, dict):
             value = value.get("value")
-        if str(value).strip().lower() == "no":
+        if str(value).strip().lower() in NOT_CONVERGED:
             result = False
     return result
 

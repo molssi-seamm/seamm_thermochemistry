@@ -14,6 +14,10 @@ History
       list to match it against.
     * The SMILES of an atom (no bond set) is found without writing to the job's
       database, which the harvest opens read-only.
+    * An "optimization converged" record of 0 or False (ORCA stores 0 or 1) now means
+      not converged; before, only "no" did, so a failed ORCA optimization that the
+      Thermochemistry step did not repeat counted as converged. No row in ChemAI's
+      store came from such a configuration.
 
 2026.12.3 -- Enhancement: a fitted ZPE scale factor for PBE0-D4/def2-TZVPP
     * ZPE_FACTORS has PBE0/def2-TZVPP, 0.9815, fitted like r2SCAN-3c's 0.9899 to the

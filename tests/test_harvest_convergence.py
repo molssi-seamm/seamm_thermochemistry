@@ -235,3 +235,61 @@ def test_an_atom_computed_in_place_is_found_in_a_read_only_database(
         assert F._listed_species_of(atom, {smiles}) == (smiles, None)
     finally:
         ro.close()
+
+
+# -- a code's own convergence record: 0 or False is not converged (2026-12-02) --
+
+
+def _code_record(configuration, kind, value, code="ORCA"):
+    name = f"{F.CONVERGED_PROPERTY}#{code}#{LEVEL}"
+    configuration.properties.add(name, kind, noerror=True)
+    configuration.properties.put(name, value)
+    return configuration
+
+
+@pytest.mark.parametrize(
+    "kind, value, converged",
+    [
+        ("int", 0, False),
+        ("int", 1, True),
+        ("float", 0.0, False),
+        ("str", "False", False),
+        ("str", "True", True),
+    ],
+)
+def test_a_codes_own_record_counts(db, store, kind, value, converged):  # noqa: F811
+    """ORCA records an integer, other codes a number or text: 0 or False means
+    the optimization did not converge, even if the Thermochemistry step did not
+    optimize again."""
+    c = _converged(_species(db, "CO", _embedded("CO")[1], -300000.0), "not optimized")
+    _code_record(c, kind, value)
+    counts = _harvest(store, c, "CO")
+    if converged:
+        assert counts["geometry"] == {"inserted": 1}
+    else:
+        assert counts["geometry"] == {} and counts["inserted"] == 0
+        assert "its optimization did not converge" in counts["skipped"][0]
+
+
+def test_a_species_only_job_whose_orca_optimization_failed_is_refused(
+    returned_job,  # noqa: F811
+):
+    """A species computed in place (its system keeps the user's name), listed in
+    the marker, whose ORCA optimization did not converge (0) and that the
+    Thermochemistry step did not optimize again: refused, with the reason."""
+    job, path = returned_job
+    job_db = molsystem.SystemDB(filename=f"file:{job / 'seamm.db'}")
+    (co,) = [s for s in job_db.get_systems() if s.name == "CBH:CO"]
+    _converged(co.configuration, "yes")
+    c = _named(job_db, "Fluoromethane", "CF", -350000.0, converged="not optimized")
+    _code_record(c, "int", 0)
+    job_db.close()
+    hooks.write_marker(
+        job, ["CO", "CF"], "the store is on gpfs", convergence_recorded=True
+    )
+    counts = hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
+    assert _stored(path) == {"CO"}
+    assert any(
+        "Fluoromethane: refused, its optimization did not converge" in s
+        for s in counts["skipped"]
+    )
