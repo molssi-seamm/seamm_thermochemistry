@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.cbh &#8212; SEAMM thermochemistry Plug-in 2026.11.25 documentation</title>
+    <title>seamm_thermochemistry.cbh &#8212; SEAMM thermochemistry Plug-in 2026.12.2 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=d2c0d6cc"></script>
+    <script src="../../_static/documentation_options.js?v=b19db33a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.11.25" />
+  <meta name="docsearch:version" content="2026.12.2" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1062,8 +1062,10 @@
 <span class="c1">#: Doublets whose SMILES, as CBH fragments write them, puts more unpaired</span>
 <span class="c1">#: electrons on the carbons: CH (X 2Pi), ethynyl (X 2Sigma+) and linear C3H</span>
 <span class="c1">#: (X 2Pi). Counting the radical dots made them quartet, sextet and octet</span>
-<span class="c1">#: (the carbon trimer's CBH fragments, T4 2026-11-25).</span>
-<span class="n">DOUBLET_GROUND_STATES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"[CH]"</span><span class="p">,</span> <span class="s2">"C#[C]"</span><span class="p">,</span> <span class="s2">"C#C[C]"</span><span class="p">)</span>
+<span class="c1">#: (the carbon trimer's CBH fragments, T4 2026-11-25). Fluoro- and</span>
+<span class="c1">#: chloromethylidyne, CF and CCl (X 2Pi), are written [C]F and [C]Cl, with three</span>
+<span class="c1">#: dots on C (halogen H4, 2026-12-02).</span>
+<span class="n">DOUBLET_GROUND_STATES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"[CH]"</span><span class="p">,</span> <span class="s2">"C#[C]"</span><span class="p">,</span> <span class="s2">"C#C[C]"</span><span class="p">,</span> <span class="s2">"[C]F"</span><span class="p">,</span> <span class="s2">"[C]Cl"</span><span class="p">)</span>
 
 <span class="n">_GROUND_STATE_KEYS</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -1086,6 +1088,16 @@
     <span class="k">return</span> <span class="n">_GROUND_STATE_KEYS</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">electron_count</span><span class="p">(</span><span class="n">smiles</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The electrons of a species: the atomic numbers of its atoms, hydrogens</span>
+<span class="sd">    included, less its charge. Its parity is that of the unpaired electrons,</span>
+<span class="sd">    whatever RDKit perceives as radicals (it perceives none on a hypervalent</span>
+<span class="sd">    centre: F[Cl]F, FClF and O=Cl=O have an odd number)."""</span>
+    <span class="n">elements</span><span class="p">,</span> <span class="n">charge</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_composition</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">_rdkit</span><span class="p">()</span><span class="o">.</span><span class="n">GetPeriodicTable</span><span class="p">()</span>
+    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">GetAtomicNumber</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="o">*</span> <span class="n">n</span> <span class="k">for</span> <span class="n">e</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">elements</span><span class="o">.</span><span class="n">items</span><span class="p">())</span> <span class="o">-</span> <span class="n">charge</span>
+
+
 <div class="viewcode-block" id="ground_state_multiplicity">
 <a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.cbh.ground_state_multiplicity">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">ground_state_multiplicity</span><span class="p">(</span><span class="n">smiles</span><span class="p">):</span>
@@ -1094,8 +1106,14 @@
 <span class="sd">    however they are written (another resonance form or radical-dot notation of</span>
 <span class="sd">    the same species, by :func:`.atct.same_species`'s keys); otherwise its</span>
 <span class="sd">    unpaired electrons + 1, as the SMILES implies (a radical centre ``[CH3]`` is</span>
-<span class="sd">    a doublet, ``[CH2]`` a triplet)."""</span>
+<span class="sd">    a doublet, ``[CH2]`` a triplet).</span>
+
+<span class="sd">    RDKit does not perceive radicals on a hypervalent centre (F[Cl]F, ClF2, has</span>
+<span class="sd">    none by its count), so the unpaired electrons are made to have the parity of</span>
+<span class="sd">    the electrons: an odd number of electrons always leaves one unpaired."""</span>
     <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">radicals</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_composition</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">electron_count</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span> <span class="o">-</span> <span class="n">radicals</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="n">radicals</span> <span class="o">+=</span> <span class="mi">1</span>
     <span class="n">key</span> <span class="o">=</span> <span class="n">canonical_smiles</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">stereo</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">{</span><span class="n">canonical_smiles</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">stereo</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">SINGLET_GROUND_STATES</span><span class="p">}:</span>

@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.store_tools &#8212; SEAMM thermochemistry Plug-in 2026.11.25 documentation</title>
+    <title>seamm_thermochemistry.store_tools &#8212; SEAMM thermochemistry Plug-in 2026.12.2 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=d2c0d6cc"></script>
+    <script src="../../_static/documentation_options.js?v=b19db33a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.11.25" />
+  <meta name="docsearch:version" content="2026.12.2" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -895,11 +895,20 @@
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">g</span><span class="p">[</span><span class="s1">'n_imaginary'</span><span class="p">]</span><span class="si">}</span><span class="s2"> imaginary mode(s), the largest "</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">g</span><span class="p">[</span><span class="s1">'max_imaginary'</span><span class="p">]</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">i cm^-1 (&gt; </span><span class="si">{</span><span class="n">IMAGINARY_TOLERANCE</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">i)"</span><span class="p">,</span>
             <span class="p">)</span>
+        <span class="n">notes</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">problem</span> <span class="o">=</span> <span class="n">check_structure</span><span class="p">(</span>
-            <span class="n">g</span><span class="p">[</span><span class="s2">"symbols"</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="s2">"coordinates"</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="s2">"species"</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="s2">"charge"</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">]</span>
+            <span class="n">g</span><span class="p">[</span><span class="s2">"symbols"</span><span class="p">],</span>
+            <span class="n">g</span><span class="p">[</span><span class="s2">"coordinates"</span><span class="p">],</span>
+            <span class="n">g</span><span class="p">[</span><span class="s2">"species"</span><span class="p">],</span>
+            <span class="n">g</span><span class="p">[</span><span class="s2">"charge"</span><span class="p">],</span>
+            <span class="n">g</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">],</span>
+            <span class="n">notes</span><span class="o">=</span><span class="n">notes</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">problem</span><span class="p">:</span>
             <span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">notes</span><span class="p">:</span>
+            <span class="c1"># hypervalent species are kept out of the store for now</span>
+            <span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">notes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">; hypervalent species are not stored"</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_rows</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"fragment"</span><span class="p">):</span>
         <span class="n">states</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">f</span><span class="p">[</span><span class="s2">"species"</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="s2">"charge"</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">]))</span>
     <span class="k">for</span> <span class="n">species</span><span class="p">,</span> <span class="n">charge</span><span class="p">,</span> <span class="n">multiplicity</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="p">):</span>

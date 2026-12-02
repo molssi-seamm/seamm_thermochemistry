@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.11.25 documentation</title>
+    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.2 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=d2c0d6cc"></script>
+    <script src="../../_static/documentation_options.js?v=b19db33a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.11.25" />
+  <meta name="docsearch:version" content="2026.12.2" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1888,7 +1888,16 @@
     <span class="n">fingerprint_hash</span> <span class="o">=</span> <span class="n">hash_geometry</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">atomic_numbers</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">structure_check</span><span class="p">:</span>
-        <span class="n">problem</span> <span class="o">=</span> <span class="n">check_structure</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">species</span><span class="p">,</span> <span class="n">charge</span><span class="p">,</span> <span class="n">multiplicity</span><span class="p">)</span>
+        <span class="n">notes</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">problem</span> <span class="o">=</span> <span class="n">check_structure</span><span class="p">(</span>
+            <span class="n">symbols</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">species</span><span class="p">,</span> <span class="n">charge</span><span class="p">,</span> <span class="n">multiplicity</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="n">notes</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">problem</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">notes</span><span class="p">:</span>
+            <span class="c1"># A hypervalent species (its SMILES needs RDKit's valence rules</span>
+            <span class="c1"># relaxed) stays out of the store for now: its multiplicity comes</span>
+            <span class="c1"># from the SMILES route, which was wrong for F[Cl]F before 2026.12.2</span>
+            <span class="c1"># (science, 2026-12-02)</span>
+            <span class="n">problem</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"not stored: </span><span class="si">{</span><span class="n">notes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
         <span class="k">if</span> <span class="n">problem</span><span class="p">:</span>
             <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name_for</span><span class="si">}</span><span class="s2">: refused, </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">note</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">problem</span><span class="p">)</span>
@@ -2159,9 +2168,20 @@
     <span class="k">return</span> <span class="n">Chem</span><span class="o">.</span><span class="n">MolToSmiles</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">canonical</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">electron_count</span><span class="p">(</span><span class="n">mol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The electrons of an RDKit molecule: its atomic numbers, hydrogens</span>
+<span class="sd">    (explicit or implicit) included, less its formal charge."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">rdkit</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chem</span>
+
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">GetAtomicNum</span><span class="p">()</span> <span class="o">+</span> <span class="n">a</span><span class="o">.</span><span class="n">GetTotalNumHs</span><span class="p">()</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetAtoms</span><span class="p">())</span>
+    <span class="k">return</span> <span class="n">n</span> <span class="o">-</span> <span class="n">Chem</span><span class="o">.</span><span class="n">GetFormalCharge</span><span class="p">(</span><span class="n">mol</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="check_structure">
 <a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.fragment_store.check_structure">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">check_structure</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">species</span><span class="p">,</span> <span class="n">charge</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">multiplicity</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_structure</span><span class="p">(</span>
+    <span class="n">symbols</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">,</span> <span class="n">species</span><span class="p">,</span> <span class="n">charge</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">multiplicity</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span>
+<span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Why a structure is not one of its species, or None if it is.</span>
 
 <span class="sd">    The bonds are perceived again from the coordinates, not taken from the</span>
@@ -2173,32 +2193,59 @@
 <span class="sd">    too close together (:func:`molsystem.vsepr.check_contacts`, which also</span>
 <span class="sd">    catches ligands of a hypervalent centre on top of each other). Without RDKit</span>
 <span class="sd">    nothing is checked.</span>
+
+<span class="sd">    A SMILES that RDKit's valence rules refuse because of a hypervalent centre</span>
+<span class="sd">    (FBr(F)F, FCl(F)(F)(F)(F)(F)F, Cl[Cl-]Cl, F[Cl]F) is read with them relaxed</span>
+<span class="sd">    (:func:`.smiles.mol_from_smiles`) and checked in the same way. The</span>
+<span class="sd">    multiplicity is judged by the parity of the electrons, which needs no</span>
+<span class="sd">    radical perception. That it was read so is said in `notes` (a list, if</span>
+<span class="sd">    given) and logged; it is not a problem. Only a SMILES that cannot be read</span>
+<span class="sd">    at all is.</span>
 <span class="sd">    """</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">rdkit</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chem</span>
     <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
         <span class="k">return</span> <span class="kc">None</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.smiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">mol_from_smiles</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">reference</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">MolFromSmiles</span><span class="p">(</span><span class="n">species</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
         <span class="n">reference</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">reference</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"the species </span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> is not a SMILES RDKit can read"</span>
+        <span class="c1"># RDKit's valence rules refuse hypervalent centres: read it with them</span>
+        <span class="c1"># relaxed, as the CBH does</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">reference</span> <span class="o">=</span> <span class="n">mol_from_smiles</span><span class="p">(</span><span class="n">species</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="n">reference</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">reference</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"the species </span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> is not a SMILES RDKit can read"</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"RDKit's valence rules do not accept </span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> (a hypervalent "</span>
+            <span class="s2">"centre), so it was checked with them relaxed"</span>
+        <span class="p">)</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">note</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">notes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">note</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">charge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">Chem</span><span class="o">.</span><span class="n">GetFormalCharge</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">int</span><span class="p">(</span><span class="n">charge</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">"the charge </span><span class="si">{</span><span class="n">charge</span><span class="si">}</span><span class="s2"> is not that of </span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> "</span>
             <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">Chem</span><span class="o">.</span><span class="n">GetFormalCharge</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">multiplicity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Only the parity is fixed by the SMILES: radical electrons may pair (a</span>
-        <span class="c1"># singlet carbene or silylene, BH, singlet O2) or not. Which spin state is</span>
-        <span class="c1"># the ground state is another check (store_tools.ground_state_multiplicity)</span>
-        <span class="n">radicals</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">GetNumRadicalElectrons</span><span class="p">()</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">reference</span><span class="o">.</span><span class="n">GetAtoms</span><span class="p">())</span>
+        <span class="c1"># Only the parity is fixed by the species: unpaired electrons may pair (a</span>
+        <span class="c1"># singlet carbene or silylene, BH, singlet O2) or not, but an odd number</span>
+        <span class="c1"># of electrons always leaves one unpaired. Which spin state is the ground</span>
+        <span class="c1"># state is another check (store_tools.ground_state_multiplicity). The</span>
+        <span class="c1"># parity comes from the electrons, not from RDKit's radicals, which it</span>
+        <span class="c1"># does not perceive on a hypervalent centre (F[Cl]F)</span>
+        <span class="n">electrons</span> <span class="o">=</span> <span class="n">electron_count</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span>
         <span class="n">unpaired</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">multiplicity</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
-        <span class="k">if</span> <span class="n">unpaired</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="p">(</span><span class="n">unpaired</span> <span class="o">-</span> <span class="n">radicals</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">unpaired</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="p">(</span><span class="n">unpaired</span> <span class="o">-</span> <span class="n">electrons</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"the multiplicity </span><span class="si">{</span><span class="n">multiplicity</span><span class="si">}</span><span class="s2"> does not fit </span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> "</span>
-                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">radicals</span><span class="si">}</span><span class="s2"> radical electrons)"</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">electrons</span><span class="si">}</span><span class="s2"> electrons)"</span>
             <span class="p">)</span>
     <span class="n">reference</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">AddHs</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span>
     <span class="n">symbols</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">capitalize</span><span class="p">()</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">symbols</span><span class="p">]</span>
