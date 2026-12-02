@@ -623,8 +623,10 @@ TRIPLET_GROUND_STATES = (
 #: Doublets whose SMILES, as CBH fragments write them, puts more unpaired
 #: electrons on the carbons: CH (X 2Pi), ethynyl (X 2Sigma+) and linear C3H
 #: (X 2Pi). Counting the radical dots made them quartet, sextet and octet
-#: (the carbon trimer's CBH fragments, T4 2026-11-25).
-DOUBLET_GROUND_STATES = ("[CH]", "C#[C]", "C#C[C]")
+#: (the carbon trimer's CBH fragments, T4 2026-11-25). Fluoro- and
+#: chloromethylidyne, CF and CCl (X 2Pi), are written [C]F and [C]Cl, with three
+#: dots on C (halogen H4, 2026-12-02).
+DOUBLET_GROUND_STATES = ("[CH]", "C#[C]", "C#C[C]", "[C]F", "[C]Cl")
 
 _GROUND_STATE_KEYS = None
 
@@ -647,6 +649,16 @@ def _ground_state_keys():
     return _GROUND_STATE_KEYS
 
 
+def electron_count(smiles):
+    """The electrons of a species: the atomic numbers of its atoms, hydrogens
+    included, less its charge. Its parity is that of the unpaired electrons,
+    whatever RDKit perceives as radicals (it perceives none on a hypervalent
+    centre: F[Cl]F, FClF and O=Cl=O have an odd number)."""
+    elements, charge, _, _ = _composition(smiles)
+    table = _rdkit().GetPeriodicTable()
+    return sum(table.GetAtomicNumber(e) * n for e, n in elements.items()) - charge
+
+
 def ground_state_multiplicity(smiles):
     """The spin multiplicity of a species' ground state: 1, 2 or 3 for those in
     `SINGLET_GROUND_STATES`, `DOUBLET_GROUND_STATES` and `TRIPLET_GROUND_STATES`,
@@ -658,10 +670,8 @@ def ground_state_multiplicity(smiles):
     RDKit does not perceive radicals on a hypervalent centre (F[Cl]F, ClF2, has
     none by its count), so the unpaired electrons are made to have the parity of
     the electrons: an odd number of electrons always leaves one unpaired."""
-    elements, charge, radicals, _ = _composition(smiles)
-    table = _rdkit().GetPeriodicTable()
-    electrons = sum(table.GetAtomicNumber(e) * n for e, n in elements.items()) - charge
-    if (electrons - radicals) % 2:
+    _, _, radicals, _ = _composition(smiles)
+    if (electron_count(smiles) - radicals) % 2:
         radicals += 1
     key = canonical_smiles(smiles, stereo=False)
     if key is not None:

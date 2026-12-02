@@ -17,6 +17,10 @@ History
       are unchanged.
     * Hypervalent species are kept out of the fragment store for now: harvest refuses
       them ("not stored: ..."), and the store check lists them.
+    * Fluoro- and chloromethylidyne, CF and CCl ([C]F, [C]Cl, X 2Pi), are doublets in
+      the ground-state tables; their SMILES' three dots made them quartets.
+    * New electron_count(smiles): the electrons of a species, whose parity is that of
+      its unpaired electrons.
 
 2026.11.25 -- Bugfix: references are found for any resonance form of a species
     * ATcT entries and the reference library were matched by canonical SMILES only, so

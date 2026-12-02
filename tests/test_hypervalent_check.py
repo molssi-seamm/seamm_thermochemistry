@@ -82,3 +82,30 @@ def test_a_hypervalent_radical_needs_an_even_multiplicity():
     xyz = [[0.0, 0.0, 0.0], [1.70, 0.0, 0.0], [-1.70, 0.0, 0.0]]
     assert check_structure(symbols, xyz, "F[Cl]F", 0, 2) is None
     assert "multiplicity" in check_structure(symbols, xyz, "F[Cl]F", 0, 1)
+
+
+@pytest.mark.parametrize(
+    "smiles, multiplicity",
+    [
+        # forms the structure's SMILES may take after ORCA (no radical dot)
+        ("FClF", 2),
+        ("F[Cl]F", 2),
+        ("O=Cl=O", 2),  # ClO2
+        ("[O][Cl+][O-]", 2),
+        ("O=Cl(=O)=O", 2),  # ClO3
+        ("[F-].O=Cl=O", 2),  # FClO2-
+        ("FBr(F)F", 1),
+        ("FI(F)(F)(F)(F)(F)F", 1),
+        # carbynes: doublet ground states (X 2Pi), written with three dots
+        ("[C]F", 2),
+        ("[C]Cl", 2),
+        ("[CH]", 2),
+    ],
+)
+def test_ground_state_multiplicity_of_hypervalent_and_carbyne_forms(
+    smiles, multiplicity
+):
+    from seamm_thermochemistry import cbh
+
+    assert cbh.ground_state_multiplicity(smiles) == multiplicity
+    assert (cbh.electron_count(smiles) - (multiplicity - 1)) % 2 == 0
