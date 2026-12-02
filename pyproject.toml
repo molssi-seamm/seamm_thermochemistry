@@ -44,7 +44,7 @@ harvest-fragments = "seamm_thermochemistry.hooks:harvest_finished_job"
 test = [
     "pytest>=6.1.2",
     "pytest-cov",
-    "rdkit",
+    "rdkit<2026.9.3",
 ]
 # Only needed by seamm_thermochemistry.importers, for reading the legacy
 # Excel/CSV master files. Core db.py / formation.py have no such dependency.
@@ -59,9 +59,12 @@ installer = [
     "seamm-installer",
 ]
 # The ATcT index and the CBH reaction generator need RDKit; the reference
-# database and the formation arithmetic do not.
+# database and the formation arithmetic do not. Below 2026.9.3: its ETKDG no
+# longer embeds one strained cage fragment (C1[C@H]2[C@@H]1[C@H]1C[C@@H]21) with
+# the fixed seed of cbh._embeddable, which changes which stereo labels the CBH
+# fragments keep (production runs 2026.9.2, 2026-12-02).
 cbh = [
-    "rdkit",
+    "rdkit<2026.9.3",
 ]
 
 [tool.setuptools]

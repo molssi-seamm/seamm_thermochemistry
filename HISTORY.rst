@@ -21,6 +21,9 @@ History
       the ground-state tables; their SMILES' three dots made them quartets.
     * New electron_count(smiles): the electrons of a species, whose parity is that of
       its unpaired electrons.
+    * RDKit is kept below 2026.9.3: that release's ETKDG no longer embeds one strained
+      cage fragment with the CBH's fixed seed, which would change which stereo labels
+      such fragments keep. Production runs 2026.9.2.
 
 2026.11.25 -- Bugfix: references are found for any resonance form of a species
     * ATcT entries and the reference library were matched by canonical SMILES only, so
