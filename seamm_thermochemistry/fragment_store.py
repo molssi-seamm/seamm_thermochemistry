@@ -1089,7 +1089,13 @@ def harvest_job(
 
     With `species` (SMILES, e.g. the job's own list of the species it could not
     write itself) only those species are harvested; the others are reported in
-    "skipped".
+    "skipped". A system without the prefix is then harvested if its structure
+    is one of the listed species (by canonical SMILES, whatever its name): a
+    species the step computed in place keeps its system's name, as the
+    species-only path and a CBH target do.
+
+    Every system that is not harvested is reported in "skipped", with the
+    reason.
 
     Returns {"inserted": n, "duplicate": n, "logged": n, "superseded": n,
     "skipped": [reasons], "geometry": {outcome: n}, "energy": {outcome: n}},
@@ -1146,7 +1152,19 @@ def harvest_job(
                 species = system.name[len(name_prefix) :].strip()
             elif all_systems:
                 species = system.name.strip()
+            elif wanted is not None:
+                # A species the job computed in place keeps its system's name
+                # (the species-only path, a CBH target): it is the listed species
+                # whose SMILES its structure has
+                species, why = _listed_species_of(system, wanted)
+                if species is None:
+                    counts["skipped"].append(f"{system.name}: {why}")
+                    continue
             else:
+                counts["skipped"].append(
+                    f"{system.name}: not a CBH species (no '{name_prefix}' prefix) "
+                    "and no list of species to match it against"
+                )
                 continue
             if mapped is None:
                 try:  # the store is keyed on RDKit's canonical SMILES
@@ -1205,6 +1223,60 @@ def harvest_job(
     finally:
         db.close()
     return counts
+
+
+def structure_smiles(configuration):
+    """(canonical SMILES, SMILES) of a configuration's structure, found from its
+    bonds; the canonical one is None if RDKit cannot read it. Raises if molsystem
+    cannot make the SMILES."""
+    from .atct import canonical_smiles
+
+    if configuration.n_atoms == 1 and not _has_bondset(configuration):
+        # An atom has no bond set, and molsystem would add one, which a job
+        # database opened read-only refuses: its SMILES is the element's
+        (symbol,) = configuration.atoms.symbols
+        charge = configuration.charge or 0
+        sign = "" if charge == 0 else ("+" if charge > 0 else "-")
+        count = "" if abs(charge) < 2 else str(abs(charge))
+        smiles = f"[{symbol}{sign}{count}]"
+    else:
+        smiles = configuration.to_smiles(canonical=True, isomeric=True)
+    return canonical_smiles(smiles), smiles
+
+
+def _listed_species_of(system, wanted):
+    """(species, None) for a system whose name is not its species: the one of
+    the `wanted` canonical SMILES that its current configuration's structure
+    has, or (None, why). Without stereo when the structure's own stereo matches
+    none of them, but only if exactly one matches then."""
+    from .atct import canonical_smiles
+
+    try:
+        perceived, smiles = structure_smiles(system.configuration)
+    except Exception as e:
+        return None, f"not a CBH species, and its SMILES could not be found ({e})"
+    if perceived is None:
+        return None, f"not a CBH species, and RDKit cannot read its SMILES {smiles}"
+    if perceived in wanted:
+        return perceived, None
+    flat = canonical_smiles(perceived, stereo=False)
+    matches = [w for w in wanted if canonical_smiles(w, stereo=False) == flat]
+    if len(matches) == 1:
+        return matches[0], None
+    return None, (
+        f"not a CBH species, and its structure ({perceived}) is not in the job's "
+        "list of species to harvest"
+    )
+
+
+def _has_bondset(configuration):
+    """Whether the configuration has a bond set, found without creating one."""
+    cursor = configuration.system_db.db.cursor()
+    cursor.execute(
+        "SELECT bondset FROM configuration WHERE id = ?", (configuration.id,)
+    )
+    row = cursor.fetchone()
+    return row is not None and row[0] is not None
 
 
 def new_counts():

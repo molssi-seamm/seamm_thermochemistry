@@ -197,9 +197,17 @@ def job(tmp_path):
     return job_dir
 
 
+#: The fixture's system that is not a CBH species, reported (never skipped
+#: silently, 2026-12-02)
+NOT_CBH = [
+    "O: not a CBH species (no 'CBH:' prefix) and no list of species to "
+    "match it against"
+]
+
+
 def test_harvest(job, store):
     counts = harvest_job(job, store)
-    assert counts["inserted"] == 4 and counts["skipped"] == []
+    assert counts["inserted"] == 4 and counts["skipped"] == NOT_CBH
     records = {r["species"]: r for r in store.records()}
     assert set(records) == {"CCF", "C", "[CH3]", "CF"}  # C(F) canonicalized
     assert records["CCF"]["E"] == pytest.approx(-262.0)  # E_h converted
@@ -221,7 +229,7 @@ def test_harvest(job, store):
         "superseded": 0,
         "quarantined": 0,
         "no convergence record": 4,
-        "skipped": [],
+        "skipped": NOT_CBH,
         "geometry": {"duplicate": 1},
         "energy": {"duplicate": 4},
     }
@@ -469,7 +477,7 @@ def test_harvest_unscales_a_scaled_zpe(job, store):
         },
     )
     counts = harvest_job(job, store)
-    assert counts["skipped"] == []
+    assert counts["skipped"] == NOT_CBH
     c = {r["species"]: r for r in store.records()}["C"]
     assert c["ZPE"] == pytest.approx(raw_zpe, abs=1e-9)
     assert c["H"] == pytest.approx(raw_h, abs=1e-9)
@@ -496,7 +504,7 @@ def test_harvest_corrected_frequencies_with_raw_zpe(job, store):
         },
     )
     counts = harvest_job(job, store)
-    assert counts["skipped"] == []
+    assert counts["skipped"] == NOT_CBH
     c = {r["species"]: r for r in store.records()}["C"]
     assert c["ZPE"] == pytest.approx(corrected_zpe) and c["H"] == pytest.approx(-40.0)
 

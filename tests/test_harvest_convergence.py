@@ -133,3 +133,105 @@ def test_the_step_records_convergence_so_no_record_is_refused(
     counts = hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
     assert not path.exists() or _stored(path) == set()
     assert any("no record" in s for s in counts["skipped"])
+
+
+# -- species computed in place, in systems not named CBH:<SMILES> (2026-12-02) --
+
+
+def _named(job_db, name, smiles, E, converged="yes"):
+    """A species the step computed in place: the user's system name, not
+    CBH:<SMILES>."""
+    c = _converged(_species(job_db, smiles, _embedded(smiles)[1], E), converged)
+    c.system.name = name
+    return c
+
+
+@pytest.fixture()
+def in_place_job(returned_job):  # noqa: F811
+    """A returned job with CBH:CO and two species computed in place:
+    "Fluoromethane" (CF) and "Methylamine" (CN), which did not converge."""
+    job, path = returned_job
+    job_db = molsystem.SystemDB(filename=f"file:{job / 'seamm.db'}")
+    (co,) = [s for s in job_db.get_systems() if s.name == "CBH:CO"]
+    _converged(co.configuration, "yes")
+    _named(job_db, "Fluoromethane", "CF", -350000.0)
+    _named(job_db, "Methylamine", "CN", -250000.0, converged="no")
+    job_db.close()
+    return job, path
+
+
+def test_a_listed_species_computed_in_place_is_harvested(in_place_job):
+    """The species-only path keeps the user's system name: the listed species
+    is found by its structure."""
+    job, path = in_place_job
+    hooks.write_marker(job, ["CF"], "the store is on gpfs", convergence_recorded=True)
+    counts = hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
+    assert _stored(path) == {"CF"}
+    assert counts["geometry"] == {"inserted": 1}
+    with FragmentStore(path) as fragments:
+        (g,) = fragments.geometries("CF", frequency_fingerprint="fp:r2scan")
+        assert g["job"].startswith("42:")
+
+
+def test_the_guards_still_apply_to_species_computed_in_place(in_place_job):
+    job, path = in_place_job
+    hooks.write_marker(
+        job, ["CO", "CF", "CN"], "the store is on gpfs", convergence_recorded=True
+    )
+    counts = hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
+    assert _stored(path) == {"CO", "CF"}
+    assert any(
+        "Methylamine: refused, its optimization did not converge" in s
+        for s in counts["skipped"]
+    )
+
+
+def test_an_unlisted_system_is_reported_not_skipped_silently(in_place_job):
+    job, path = in_place_job
+    hooks.write_marker(job, ["CO"], "the store is on gpfs", convergence_recorded=True)
+    counts = hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
+    assert _stored(path) == {"CO"}
+    skipped = counts["skipped"]
+    assert any(
+        s.startswith(
+            "Fluoromethane: not a CBH species, and its structure (CF) is "
+            "not in the job's list"
+        )
+        for s in skipped
+    )
+    assert any(s.startswith("Methylamine: not a CBH species") for s in skipped)
+    # The done file carries the reasons too
+    done = json.loads((job / hooks.DONE).read_text())
+    assert done["skipped"] == skipped
+
+
+def test_without_a_list_a_system_not_named_cbh_is_reported(in_place_job):
+    job, path = in_place_job
+    with FragmentStore(path, create=True) as fragments:
+        counts = F.harvest_job(job, fragments)
+    assert _stored(path) == {"CO"}
+    reasons = {s.split(":")[0]: s for s in counts["skipped"]}
+    assert "no list of species" in reasons["Fluoromethane"]
+    assert "no list of species" in reasons["Methylamine"]
+
+
+@pytest.mark.parametrize("smiles", ["[F-]", "[F]", "[Li+]"])
+def test_an_atom_computed_in_place_is_found_in_a_read_only_database(
+    returned_job, smiles  # noqa: F811
+):
+    """An atom has no bond set; finding its SMILES must not try to add one to
+    the job's database, which the harvest opens read-only."""
+    job, path = returned_job
+    job_db = molsystem.SystemDB(filename=f"file:{job / 'seamm.db'}")
+    system = job_db.create_system(name="An atom", make_current=True)
+    c = system.create_configuration(name="initial", make_current=True)
+    c.atoms.append(x=[0.0], y=[0.0], z=[0.0], symbol=[smiles.strip("[]+-")])
+    c.charge = smiles.count("+") - smiles.count("-")
+    job_db.close()
+    ro = molsystem.SystemDB(filename=f"file:{job / 'seamm.db'}?mode=ro")
+    try:
+        (atom,) = [s for s in ro.get_systems() if s.name == "An atom"]
+        assert F.structure_smiles(atom.configuration)[0] == smiles
+        assert F._listed_species_of(atom, {smiles}) == (smiles, None)
+    finally:
+        ro.close()

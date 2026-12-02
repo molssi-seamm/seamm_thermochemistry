@@ -1,6 +1,20 @@
 =======
 History
 =======
+2026.12.4 -- Bugfix: the harvest takes listed species whatever their system's name
+    * harvest_job() kept only systems named CBH:<SMILES> and skipped the others
+      silently, so a species the Thermochemistry step computed in place -- the
+      species-only path, and a CBH target -- was never harvested, though the job listed
+      it in its marker: such jobs came back with nothing harvested and nothing
+      skipped. With a list of species (the marker's), a system with another name is
+      now harvested if its structure, by canonical SMILES, is one of them, with the
+      store's usual checks (convergence, structure, hypervalent centres).
+    * Every system that is not harvested is reported in "skipped" with the reason,
+      never passed over silently: not in the job's list, or not a CBH species and no
+      list to match it against.
+    * The SMILES of an atom (no bond set) is found without writing to the job's
+      database, which the harvest opens read-only.
+
 2026.12.3 -- Enhancement: a fitted ZPE scale factor for PBE0-D4/def2-TZVPP
     * ZPE_FACTORS has PBE0/def2-TZVPP, 0.9815, fitted like r2SCAN-3c's 0.9899 to the
       anharmonic ZPVEs of 22 W4-2006 molecules from PBE0-D4/def2-TZVPP analytic Hessians
