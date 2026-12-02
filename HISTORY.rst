@@ -14,6 +14,17 @@ History
       list to match it against.
     * The SMILES of an atom (no bond set) is found without writing to the job's
       database, which the harvest opens read-only.
+    * A structure harvested as the job computed it -- a species-only record or a CBH
+      target, not the lowest of its conformers -- never takes a species' default key
+      unless the species has only one conformer (is_rigid: no rotatable bond, counting
+      OH, NH and COOH rotors but not symmetric tops such as CH3 or CF3; no non-aromatic
+      ring of four atoms or more; and 20 embeddings, seed 0xF00D, all within 0.1 Å of
+      one minimum). Otherwise it is stored as the conformer "as given: <job>/<system
+      name>" in the geometry and energy tables only, so it cannot pre-empt the lowest
+      conformer's rows for later CBH calculations.
+    * Such a structure is a candidate for a species' lowest conformer only if it is a
+      known optimized, converged minimum without imaginary modes; when it is chosen
+      over the default row it is said (the row's note, and the log).
     * An "optimization converged" record of 0 or False (ORCA stores 0 or 1) now means
       not converged; before, only "no" did, so a failed ORCA optimization that the
       Thermochemistry step did not repeat counted as converged. No row in ChemAI's

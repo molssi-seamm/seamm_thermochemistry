@@ -14,6 +14,7 @@ molsystem = pytest.importorskip("molsystem")
 from seamm_thermochemistry import FragmentStore, harvest_configuration  # noqa: E402
 from seamm_thermochemistry import fragment_store as F  # noqa: E402
 from seamm_thermochemistry import hooks  # noqa: E402
+from seamm_thermochemistry import LayeredStore  # noqa: E402
 
 from tests.test_writeback import (  # noqa: E402,F401
     LEVEL,
@@ -293,3 +294,117 @@ def test_a_species_only_job_whose_orca_optimization_failed_is_refused(
         "Fluoromethane: refused, its optimization did not converge" in s
         for s in counts["skipped"]
     )
+
+
+# -- the conformer key: structures as given (Paul 2026-12-02, option B) ---------
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    ["O", "[OH-]", "CF", "c1ccccc1", "[F-]", "[H][H]", "CC", "FC(F)(F)C(F)(F)F"],
+)
+def test_rigid_species(smiles):
+    """One conformer: atoms, diatomics, no rotors (a symmetric top such as CH3
+    or CF3 makes none), no flexible ring."""
+    assert F.is_rigid(smiles), F.rigid_reasons(smiles)
+
+
+@pytest.mark.parametrize(
+    "smiles, why",
+    [
+        ("FC1CCCCC1", "ring"),
+        (
+            "FC1(F)C(F)(F)C(F)(F)[C@@]2(F)C(F)(F)C(F)(F)C(F)(F)[C@]2(F)C1(F)F",
+            "ring",
+        ),
+        ("O=C(O)c1cccc(F)c1", "rotatable"),  # the COOH rotor counts
+        ("CCCC", "rotatable"),
+        ("CCCCCCCCCF", "rotatable"),
+    ],
+)
+def test_species_with_conformers(smiles, why):
+    reasons = F.rigid_reasons(smiles)
+    assert reasons and any(why in r for r in reasons)
+
+
+def test_the_rigid_check_is_reproducible():
+    assert (F.RIGID_EMBEDDINGS, F.RIGID_SEED, F.RIGID_RMSD) == (20, 0xF00D, 0.1)
+    assert [F.rigid_reasons("Cc1ccccc1") for _ in range(2)] == [
+        F.rigid_reasons("Cc1ccccc1")
+    ] * 2
+
+
+def _geometry_rows(path, species):
+    with FragmentStore(path) as fragments:
+        connection = fragments._connect()
+        geometry = [
+            dict(r)
+            for r in connection.execute(
+                "SELECT conformer, conformer_provenance FROM geometry WHERE "
+                "species = ?",
+                (species,),
+            )
+        ]
+        n_fragment = connection.execute(
+            "SELECT count(*) FROM fragment WHERE species = ?", (species,)
+        ).fetchone()[0]
+    return geometry, n_fragment
+
+
+@pytest.mark.parametrize(
+    "converged, provenance",
+    [("yes", F.AS_GIVEN_MINIMUM), ("not optimized", F.AS_GIVEN_NOT_A_MINIMUM)],
+)
+def test_a_flexible_species_as_given_never_takes_the_default_key(
+    returned_job, converged, provenance  # noqa: F811
+):
+    """Butane computed in place, as given: labelled, only in the geometry and
+    energy tables, so it can never pre-empt the lowest conformer's default
+    rows; a rigid one (CF) takes the default key."""
+    job, path = returned_job
+    job_db = molsystem.SystemDB(filename=f"file:{job / 'seamm.db'}")
+    _named(job_db, "Butane", "CCCC", -400000.0, converged=converged)
+    _named(job_db, "Fluoromethane", "CF", -350000.0)
+    job_db.close()
+    hooks.write_marker(job, ["CCCC", "CF"], "x", convergence_recorded=True)
+    hooks.harvest_finished_job(job_id=42, wdir=job, state="finished")
+    geometry, n_fragment = _geometry_rows(path, "CCCC")
+    assert geometry == [
+        {"conformer": "as given: 42/Butane", "conformer_provenance": provenance}
+    ]
+    assert n_fragment == 0
+    geometry, n_fragment = _geometry_rows(path, "CF")
+    assert geometry == [{"conformer": "", "conformer_provenance": None}]
+    assert n_fragment == 1
+
+
+def _row(conformer, E, provenance=None, n_imaginary=0, layer="local"):
+    return {
+        "species": "CCCC",
+        "conformer": conformer,
+        "E": E,
+        "ZPE": 100.0,
+        "conformer_provenance": provenance,
+        "n_imaginary": n_imaginary,
+        "layer": layer,
+    }
+
+
+def test_a_lower_structure_as_given_is_used_only_if_a_minimum_and_said():
+    default = _row("", -1000.0)
+    minimum = _row("as given: 7/Butane", -1005.0, F.AS_GIVEN_MINIMUM)
+    chosen = LayeredStore.lowest([default, minimum])
+    assert chosen is minimum
+    assert "as given: 7/Butane" in chosen["note"] and "5.00 kJ/mol" in chosen["note"]
+    # Not known to be a minimum, or with imaginary modes or no frequencies: not
+    for other in (
+        _row("as given: 7/Butane", -1005.0, F.AS_GIVEN_NOT_A_MINIMUM),
+        _row("as given: 7/Butane", -1005.0, F.AS_GIVEN_MINIMUM, n_imaginary=1),
+        _row("as given: 7/Butane", -1005.0, F.AS_GIVEN_MINIMUM, n_imaginary=None),
+    ):
+        assert LayeredStore.lowest([default, other]) is default
+        assert FragmentStore.lowest([default, other]) is default
+    # Higher than the default: the default, and no note
+    higher = _row("as given: 7/Butane", -990.0, F.AS_GIVEN_MINIMUM)
+    chosen = FragmentStore.lowest([default, higher])
+    assert chosen is default and "note" not in chosen

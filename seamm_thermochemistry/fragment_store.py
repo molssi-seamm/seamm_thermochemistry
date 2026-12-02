@@ -43,7 +43,10 @@ import logging
 from pathlib import Path
 import sqlite3
 
-from .geometry_store import (
+from .geometry_store import (  # noqa: F401 (AS_GIVEN* re-exported)
+    AS_GIVEN,
+    AS_GIVEN_MINIMUM,
+    AS_GIVEN_NOT_A_MINIMUM,
     GEOMETRY_SCHEMA,
     SCHEMA_VERSION,
     EnergyRecord,
@@ -1092,7 +1095,10 @@ def harvest_job(
     "skipped". A system without the prefix is then harvested if its structure
     is one of the listed species (by canonical SMILES, whatever its name): a
     species the step computed in place keeps its system's name, as the
-    species-only path and a CBH target do.
+    species-only path and a CBH target do. Such a structure is as the job
+    computed it, not necessarily the lowest conformer: unless the species
+    :func:`is_rigid`, it is stored as the conformer ``as given: <job>/<system
+    name>``, in the geometry and energy tables only, never at the default key.
 
     Every system that is not harvested is reported in "skipped", with the
     reason.
@@ -1140,6 +1146,7 @@ def harvest_job(
     try:
         for system in db.get_systems():
             mapped = None
+            as_given = False
             if species_map is not None:
                 mapped = species_map.get((str(job_id), system.name)) or (
                     species_map.get((None, system.name))
@@ -1160,6 +1167,7 @@ def harvest_job(
                 if species is None:
                     counts["skipped"].append(f"{system.name}: {why}")
                     continue
+                as_given = True
             else:
                 counts["skipped"].append(
                     f"{system.name}: not a CBH species (no '{name_prefix}' prefix) "
@@ -1198,6 +1206,21 @@ def harvest_job(
                 if mapped.get("multiplicity"):
                     multiplicity = int(mapped["multiplicity"])
                 conformer = mapped.get("conformer label") or ""
+            system_tables = tables
+            provenance = None
+            if as_given and not is_rigid(species):
+                # Computed as given, not as its lowest conformer: never the
+                # default key, which would pre-empt the lowest for every later
+                # CBH (Paul 2026-12-02, option B). The fragment table has no
+                # conformer, so only the geometry and energy tables
+                where = job_id if job_id is not None else job_directory.name
+                conformer = f"{AS_GIVEN}{where}/{system.name}"
+                system_tables = "geometry"
+                provenance = (
+                    AS_GIVEN_MINIMUM
+                    if _optimized_and_converged(configuration.properties)
+                    else AS_GIVEN_NOT_A_MINIMUM
+                )
             harvest_configuration(
                 store,
                 configuration,
@@ -1215,9 +1238,10 @@ def harvest_job(
                 frequency_fingerprint=frequency_fingerprint,
                 supersede=supersede,
                 force=force,
-                tables=tables,
+                tables=system_tables,
                 structure_check=structure_check,
                 require_converged=require_converged,
+                conformer_provenance=provenance,
                 counts=counts,
             )
     finally:
@@ -1349,6 +1373,28 @@ CONVERGED_PROPERTY = "optimization converged"
 #: Thermochemistry step's "no", and the 0 or False of a code's own record (ORCA
 #: stores an integer 0 or 1)
 NOT_CONVERGED = {"no", "0", "0.0", "false"}
+#: ... and those that mean an optimization ran and converged ("not optimized" is
+#: neither)
+CONVERGED = {"yes", "1", "1.0", "true"}
+
+
+def _optimized_and_converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
+    """Whether a configuration's optimization ran and converged: a record says
+    so ("yes", 1) and none says it did not."""
+    try:
+        values = properties.get(pattern=pattern, match="glob")
+    except Exception:  # pragma: no cover
+        return False
+    found = False
+    for value in (values or {}).values():
+        if isinstance(value, dict):
+            value = value.get("value")
+        text = str(value).strip().lower()
+        if text in NOT_CONVERGED:
+            return False
+        if text in CONVERGED:
+            found = True
+    return found
 
 
 def _converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
@@ -1393,6 +1439,7 @@ def harvest_configuration(
     structure_check=True,
     write_back=False,
     require_converged=False,
+    conformer_provenance=None,
     counts=None,
 ):
     """Put one configuration's species into the store: what :func:`harvest_job`
@@ -1421,6 +1468,9 @@ def harvest_configuration(
       each (RMSD above ``CONFORMER_RMSD`` Å), is added as a new conformer
       ``auto:<geometry hash>`` instead of being only logged; lookups use the
       lowest.
+
+    `conformer_provenance` is stored with the geometry row (for a structure as
+    given, whether it is a known minimum; see :data:`AS_GIVEN_MINIMUM`).
 
     Returns the tallies, `counts` updated in place when given.
     """
@@ -1659,6 +1709,7 @@ def harvest_configuration(
                     frequencies=extra("frequencies"),
                     symmetry_number=(int(symmetry) if symmetry is not None else None),
                     moments=extra("moments of inertia"),
+                    conformer_provenance=conformer_provenance,
                     atomic_numbers=atomic_numbers,
                     geometry_hash=fingerprint_hash,
                     job=job,
@@ -1930,6 +1981,105 @@ def conformer_rmsd(symbols_a, coordinates_a, symbols_b, coordinates_b):
         )
     except Exception:
         return None
+
+
+#: The embeddings :func:`is_rigid` makes, their random seed, and the RMSD (Å,
+#: hydrogens included, after MMFF) within which they are one minimum. Fixed, so
+#: the classification is reproducible (Science, 2026-12-02)
+RIGID_EMBEDDINGS = 20
+RIGID_SEED = 0xF00D
+RIGID_RMSD = 0.1
+
+#: A rotor that makes no conformers: a symmetric top, an atom with three identical
+#: terminal neighbours (CH3, CF3, NH3+, SiH3, CCl3)
+_SYMMETRIC_TOP = (
+    "[$([X4](-[#1])(-[#1])-[#1]),$([X4](-[F])(-[F])-[F]),$([X4](-[Cl])(-[Cl])-[Cl]),"
+    "$([X4](-[Br])(-[Br])-[Br]),$([X4](-[I])(-[I])-[I])]"
+)
+
+
+def rigid_reasons(smiles):
+    """Why a species is not rigid: it has more than one conformer, so a
+    structure of it taken as given need not be its lowest (see :func:`is_rigid`).
+    Empty if it is rigid.
+
+    Not rigid is a species with a rotatable bond (RDKit's non-strict count with
+    the hydrogens explicit, so OH, NH and COOH rotors count; a bond to a
+    symmetric top such as CH3 or CF3 makes no conformers and does not), a
+    non-aromatic ring of four atoms or more, or embeddings (``RIGID_EMBEDDINGS``
+    ETKDG embeddings with seed ``RIGID_SEED``, optimized with MMFF or else UFF)
+    that are not all one minimum (:func:`conformer_rmsd` within ``RIGID_RMSD``
+    Å, hydrogens included). Atoms and diatomics are rigid. A species that
+    cannot be read or embedded is not."""
+    try:
+        from rdkit import Chem
+        from rdkit.Chem import AllChem
+    except ImportError:  # pragma: no cover
+        return ["RDKit is not available to check it"]
+    from .smiles import mol_from_smiles
+
+    mol = mol_from_smiles(smiles)
+    if mol is None:
+        return [f"RDKit cannot read {smiles}"]
+    try:
+        mol = Chem.AddHs(mol)
+    except Exception:
+        mol = Chem.AddHs(mol, addCoords=False)
+    if mol.GetNumAtoms() <= 2:
+        return []
+    reasons = []
+    rotor = Chem.MolFromSmarts("[!D1&!$(*#*)]-&!@[!D1&!$(*#*)]")
+    top = Chem.MolFromSmarts(_SYMMETRIC_TOP)
+    tops = {m[0] for m in mol.GetSubstructMatches(top)}
+    rotors = [
+        (i, j)
+        for i, j in mol.GetSubstructMatches(rotor)
+        if i not in tops and j not in tops
+    ]
+    if rotors:
+        reasons.append(f"{len(set(map(frozenset, rotors)))} rotatable bond(s)")
+    rings = mol.GetRingInfo()
+    flexible = [
+        ring
+        for ring in rings.AtomRings()
+        if len(ring) >= 4
+        and not all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring)
+    ]
+    if flexible:
+        reasons.append(f"{len(flexible)} non-aromatic ring(s) of 4 atoms or more")
+    if reasons:
+        return reasons
+    # The backstop: the embeddings must all be one minimum
+    try:
+        ids = list(
+            AllChem.EmbedMultipleConfs(
+                mol, numConfs=RIGID_EMBEDDINGS, randomSeed=RIGID_SEED
+            )
+        )
+        if not ids:
+            return ["it cannot be embedded"]
+        if AllChem.MMFFHasAllMoleculeParams(mol):
+            AllChem.MMFFOptimizeMoleculeConfs(mol, maxIters=2000)
+        else:
+            AllChem.UFFOptimizeMoleculeConfs(mol, maxIters=2000)
+    except Exception as e:
+        return [f"it cannot be embedded ({e})"]
+    symbols = [a.GetSymbol() for a in mol.GetAtoms()]
+    first = mol.GetConformer(ids[0]).GetPositions().tolist()
+    for i in ids[1:]:
+        d = conformer_rmsd(
+            symbols, first, symbols, mol.GetConformer(i).GetPositions().tolist()
+        )
+        if d is None or d > RIGID_RMSD:
+            return ["its embeddings are not all one minimum"]
+    return []
+
+
+def is_rigid(smiles):
+    """Whether a species has a single conformer (see :func:`rigid_reasons`): only
+    then is a structure of it taken as given its lowest, and may it take the
+    store's default (unlabelled) key."""
+    return not rigid_reasons(smiles)
 
 
 # -- where the store may be written --------------------------------------------

@@ -98,6 +98,65 @@ SCHEMA_VERSION = 4
 IMAGINARY_TOLERANCE = 20.0
 DUPLICATE_TOLERANCE = 0.1  # kJ/mol, as for the fragment table
 
+#: The conformer label of a structure harvested as the job computed it, not as
+#: its lowest conformer (a species-only record, a CBH target): "as given:
+#: <job>/<system name>", with its provenance saying whether it is an optimized,
+#: converged minimum, which alone lets it be a species' lowest conformer
+AS_GIVEN = "as given: "
+AS_GIVEN_MINIMUM = "as given: an optimized, converged minimum"
+AS_GIVEN_NOT_A_MINIMUM = "as given: not known to be an optimized, converged minimum"
+
+
+def usable_as_lowest(row):
+    """Whether a geometry row may be a species' lowest conformer: any row but an
+    "as given" one that is not known to be an optimized, converged minimum
+    without imaginary modes (Paul 2026-12-02). Rows reach here at one level,
+    charge and multiplicity already."""
+    if not str(row.get("conformer") or "").startswith(AS_GIVEN):
+        return True
+    return (
+        row.get("conformer_provenance") == AS_GIVEN_MINIMUM
+        and row.get("n_imaginary") == 0
+    )
+
+
+def lowest_row(rows):
+    """The lowest conformer (E + ZPE) of geometry rows, or None if none has E and
+    ZPE: a tie within ``DUPLICATE_TOLERANCE`` goes to the local layer when the
+    rows carry their ``layer``. An "as given" row is a candidate only if
+    :func:`usable_as_lowest`; when one is chosen over a species' unlabelled row
+    it is said, in the row's ``note`` and the log, so that a value never changes
+    silently because another job ran."""
+    usable = [
+        r
+        for r in rows
+        if r.get("E") is not None and r.get("ZPE") and usable_as_lowest(r)
+    ]
+    if not usable:
+        return None
+
+    def total(r):
+        return r["E"] + r["ZPE"]
+
+    best = min(usable, key=total)
+    local = [r for r in usable if r.get("layer", "local") == "local"]
+    if best.get("layer", "local") != "local" and local:
+        candidate = min(local, key=total)
+        if total(candidate) - total(best) <= DUPLICATE_TOLERANCE:
+            best = candidate
+    if str(best.get("conformer") or "").startswith(AS_GIVEN):
+        default = [r for r in usable if not r.get("conformer")]
+        if default:
+            below = total(min(default, key=total)) - total(best)
+            best["note"] = (
+                f"{best['species']}: the lowest conformer is the structure "
+                f"'{best['conformer']}', {below:.2f} kJ/mol below the default "
+                "one; it is used."
+            )
+            logger.warning(best["note"])
+    return best
+
+
 GEOMETRY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS geometry (
     id INTEGER PRIMARY KEY,
@@ -555,6 +614,9 @@ class GeometryEnergyMixin:
     module docstring). The store provides ``_connect``, ``_readonly`` and
     ``path``."""
 
+    #: The lowest conformer of geometry rows (see :func:`lowest_row`)
+    lowest = staticmethod(lowest_row)
+
     # -- writing ----------------------------------------------------------------
 
     def _writer(self):
@@ -691,12 +753,14 @@ class GeometryEnergyMixin:
             "multiplicity = ? AND frequency_fingerprint = ?",
             record.key[:4],
         ).fetchall()
-        # Rows quarantined by hand are neither conformers nor the lowest
+        # Rows quarantined by hand are neither conformers nor the lowest, nor
+        # is a structure as given that is not known to be a minimum
         rows = [
             _decode(r, GeometryRecord)
             for r in rows
             if not is_unusable(r["model_chemistry"])
         ]
+        rows = [r for r in rows if usable_as_lowest(r)]
         if (
             rows
             and record.get("E") is not None
