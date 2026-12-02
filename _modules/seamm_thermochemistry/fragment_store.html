@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.3 documentation</title>
+    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=15e53723"></script>
+    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.3" />
+  <meta name="docsearch:version" content="2026.12.4" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -470,7 +470,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">.geometry_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.geometry_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># noqa: F401 (AS_GIVEN* re-exported)</span>
+    <span class="n">AS_GIVEN</span><span class="p">,</span>
+    <span class="n">AS_GIVEN_MINIMUM</span><span class="p">,</span>
+    <span class="n">AS_GIVEN_NOT_A_MINIMUM</span><span class="p">,</span>
     <span class="n">GEOMETRY_SCHEMA</span><span class="p">,</span>
     <span class="n">SCHEMA_VERSION</span><span class="p">,</span>
     <span class="n">EnergyRecord</span><span class="p">,</span>
@@ -1572,7 +1575,16 @@
 
 <span class="sd">    With `species` (SMILES, e.g. the job's own list of the species it could not</span>
 <span class="sd">    write itself) only those species are harvested; the others are reported in</span>
-<span class="sd">    "skipped".</span>
+<span class="sd">    "skipped". A system without the prefix is then harvested if its structure</span>
+<span class="sd">    is one of the listed species (by canonical SMILES, whatever its name): a</span>
+<span class="sd">    species the step computed in place keeps its system's name, as the</span>
+<span class="sd">    species-only path and a CBH target do. Such a structure is as the job</span>
+<span class="sd">    computed it, not necessarily the lowest conformer: unless the species</span>
+<span class="sd">    :func:`is_rigid`, it is stored as the conformer ``as given: &lt;job&gt;/&lt;system</span>
+<span class="sd">    name&gt;``, in the geometry and energy tables only, never at the default key.</span>
+
+<span class="sd">    Every system that is not harvested is reported in "skipped", with the</span>
+<span class="sd">    reason.</span>
 
 <span class="sd">    Returns {"inserted": n, "duplicate": n, "logged": n, "superseded": n,</span>
 <span class="sd">    "skipped": [reasons], "geometry": {outcome: n}, "energy": {outcome: n}},</span>
@@ -1617,6 +1629,7 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">system</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">get_systems</span><span class="p">():</span>
             <span class="n">mapped</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="n">as_given</span> <span class="o">=</span> <span class="kc">False</span>
             <span class="k">if</span> <span class="n">species_map</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">mapped</span> <span class="o">=</span> <span class="n">species_map</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="nb">str</span><span class="p">(</span><span class="n">job_id</span><span class="p">),</span> <span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="p">))</span> <span class="ow">or</span> <span class="p">(</span>
                     <span class="n">species_map</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="kc">None</span><span class="p">,</span> <span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
@@ -1629,7 +1642,20 @@
                 <span class="n">species</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">name_prefix</span><span class="p">)</span> <span class="p">:]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
             <span class="k">elif</span> <span class="n">all_systems</span><span class="p">:</span>
                 <span class="n">species</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="k">elif</span> <span class="n">wanted</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># A species the job computed in place keeps its system's name</span>
+                <span class="c1"># (the species-only path, a CBH target): it is the listed species</span>
+                <span class="c1"># whose SMILES its structure has</span>
+                <span class="n">species</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="n">_listed_species_of</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">species</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="k">continue</span>
+                <span class="n">as_given</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">else</span><span class="p">:</span>
+                <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: not a CBH species (no '</span><span class="si">{</span><span class="n">name_prefix</span><span class="si">}</span><span class="s2">' prefix) "</span>
+                    <span class="s2">"and no list of species to match it against"</span>
+                <span class="p">)</span>
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">mapped</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">try</span><span class="p">:</span>  <span class="c1"># the store is keyed on RDKit's canonical SMILES</span>
@@ -1663,6 +1689,21 @@
                 <span class="k">if</span> <span class="n">mapped</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"multiplicity"</span><span class="p">):</span>
                     <span class="n">multiplicity</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">mapped</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">])</span>
                 <span class="n">conformer</span> <span class="o">=</span> <span class="n">mapped</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"conformer label"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+            <span class="n">system_tables</span> <span class="o">=</span> <span class="n">tables</span>
+            <span class="n">provenance</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">as_given</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_rigid</span><span class="p">(</span><span class="n">species</span><span class="p">):</span>
+                <span class="c1"># Computed as given, not as its lowest conformer: never the</span>
+                <span class="c1"># default key, which would pre-empt the lowest for every later</span>
+                <span class="c1"># CBH (Paul 2026-12-02, option B). The fragment table has no</span>
+                <span class="c1"># conformer, so only the geometry and energy tables</span>
+                <span class="n">where</span> <span class="o">=</span> <span class="n">job_id</span> <span class="k">if</span> <span class="n">job_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">job_directory</span><span class="o">.</span><span class="n">name</span>
+                <span class="n">conformer</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">AS_GIVEN</span><span class="si">}{</span><span class="n">where</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">system_tables</span> <span class="o">=</span> <span class="s2">"geometry"</span>
+                <span class="n">provenance</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="n">AS_GIVEN_MINIMUM</span>
+                    <span class="k">if</span> <span class="n">_optimized_and_converged</span><span class="p">(</span><span class="n">configuration</span><span class="o">.</span><span class="n">properties</span><span class="p">)</span>
+                    <span class="k">else</span> <span class="n">AS_GIVEN_NOT_A_MINIMUM</span>
+                <span class="p">)</span>
             <span class="n">harvest_configuration</span><span class="p">(</span>
                 <span class="n">store</span><span class="p">,</span>
                 <span class="n">configuration</span><span class="p">,</span>
@@ -1680,15 +1721,70 @@
                 <span class="n">frequency_fingerprint</span><span class="o">=</span><span class="n">frequency_fingerprint</span><span class="p">,</span>
                 <span class="n">supersede</span><span class="o">=</span><span class="n">supersede</span><span class="p">,</span>
                 <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">,</span>
-                <span class="n">tables</span><span class="o">=</span><span class="n">tables</span><span class="p">,</span>
+                <span class="n">tables</span><span class="o">=</span><span class="n">system_tables</span><span class="p">,</span>
                 <span class="n">structure_check</span><span class="o">=</span><span class="n">structure_check</span><span class="p">,</span>
                 <span class="n">require_converged</span><span class="o">=</span><span class="n">require_converged</span><span class="p">,</span>
+                <span class="n">conformer_provenance</span><span class="o">=</span><span class="n">provenance</span><span class="p">,</span>
                 <span class="n">counts</span><span class="o">=</span><span class="n">counts</span><span class="p">,</span>
             <span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="n">db</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">counts</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">structure_smiles</span><span class="p">(</span><span class="n">configuration</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""(canonical SMILES, SMILES) of a configuration's structure, found from its</span>
+<span class="sd">    bonds; the canonical one is None if RDKit cannot read it. Raises if molsystem</span>
+<span class="sd">    cannot make the SMILES."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.atct</span><span class="w"> </span><span class="kn">import</span> <span class="n">canonical_smiles</span>
+
+    <span class="k">if</span> <span class="n">configuration</span><span class="o">.</span><span class="n">n_atoms</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_has_bondset</span><span class="p">(</span><span class="n">configuration</span><span class="p">):</span>
+        <span class="c1"># An atom has no bond set, and molsystem would add one, which a job</span>
+        <span class="c1"># database opened read-only refuses: its SMILES is the element's</span>
+        <span class="p">(</span><span class="n">symbol</span><span class="p">,)</span> <span class="o">=</span> <span class="n">configuration</span><span class="o">.</span><span class="n">atoms</span><span class="o">.</span><span class="n">symbols</span>
+        <span class="n">charge</span> <span class="o">=</span> <span class="n">configuration</span><span class="o">.</span><span class="n">charge</span> <span class="ow">or</span> <span class="mi">0</span>
+        <span class="n">sign</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">charge</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"+"</span> <span class="k">if</span> <span class="n">charge</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"-"</span><span class="p">)</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">charge</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">charge</span><span class="p">))</span>
+        <span class="n">smiles</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">symbol</span><span class="si">}{</span><span class="n">sign</span><span class="si">}{</span><span class="n">count</span><span class="si">}</span><span class="s2">]"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">smiles</span> <span class="o">=</span> <span class="n">configuration</span><span class="o">.</span><span class="n">to_smiles</span><span class="p">(</span><span class="n">canonical</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">isomeric</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">canonical_smiles</span><span class="p">(</span><span class="n">smiles</span><span class="p">),</span> <span class="n">smiles</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_listed_species_of</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">wanted</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""(species, None) for a system whose name is not its species: the one of</span>
+<span class="sd">    the `wanted` canonical SMILES that its current configuration's structure</span>
+<span class="sd">    has, or (None, why). Without stereo when the structure's own stereo matches</span>
+<span class="sd">    none of them, but only if exactly one matches then."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.atct</span><span class="w"> </span><span class="kn">import</span> <span class="n">canonical_smiles</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">perceived</span><span class="p">,</span> <span class="n">smiles</span> <span class="o">=</span> <span class="n">structure_smiles</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">configuration</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"not a CBH species, and its SMILES could not be found (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">)"</span>
+    <span class="k">if</span> <span class="n">perceived</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"not a CBH species, and RDKit cannot read its SMILES </span><span class="si">{</span><span class="n">smiles</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">perceived</span> <span class="ow">in</span> <span class="n">wanted</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">perceived</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="n">flat</span> <span class="o">=</span> <span class="n">canonical_smiles</span><span class="p">(</span><span class="n">perceived</span><span class="p">,</span> <span class="n">stereo</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">matches</span> <span class="o">=</span> <span class="p">[</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">wanted</span> <span class="k">if</span> <span class="n">canonical_smiles</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">stereo</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">==</span> <span class="n">flat</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">matches</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">matches</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"not a CBH species, and its structure (</span><span class="si">{</span><span class="n">perceived</span><span class="si">}</span><span class="s2">) is not in the job's "</span>
+        <span class="s2">"list of species to harvest"</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_bondset</span><span class="p">(</span><span class="n">configuration</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether the configuration has a bond set, found without creating one."""</span>
+    <span class="n">cursor</span> <span class="o">=</span> <span class="n">configuration</span><span class="o">.</span><span class="n">system_db</span><span class="o">.</span><span class="n">db</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+    <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+        <span class="s2">"SELECT bondset FROM configuration WHERE id = ?"</span><span class="p">,</span> <span class="p">(</span><span class="n">configuration</span><span class="o">.</span><span class="n">id</span><span class="p">,)</span>
+    <span class="p">)</span>
+    <span class="n">row</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">row</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">new_counts</span><span class="p">():</span>
@@ -1757,10 +1853,39 @@
 <span class="n">CONVERGED_PROPERTY</span> <span class="o">=</span> <span class="s2">"optimization converged"</span>
 
 
+<span class="c1">#: The values of an "optimization converged" record that mean it did not: the</span>
+<span class="c1">#: Thermochemistry step's "no", and the 0 or False of a code's own record (ORCA</span>
+<span class="c1">#: stores an integer 0 or 1)</span>
+<span class="n">NOT_CONVERGED</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"no"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0.0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">}</span>
+<span class="c1">#: ... and those that mean an optimization ran and converged ("not optimized" is</span>
+<span class="c1">#: neither)</span>
+<span class="n">CONVERGED</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"yes"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">,</span> <span class="s2">"1.0"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_optimized_and_converged</span><span class="p">(</span><span class="n">properties</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="n">CONVERGED_PROPERTY</span> <span class="o">+</span> <span class="s2">"#*#*"</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether a configuration's optimization ran and converged: a record says</span>
+<span class="sd">    so ("yes", 1) and none says it did not."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">properties</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pattern</span><span class="o">=</span><span class="n">pattern</span><span class="p">,</span> <span class="n">match</span><span class="o">=</span><span class="s2">"glob"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="n">values</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">NOT_CONVERGED</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">CONVERGED</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_converged</span><span class="p">(</span><span class="n">properties</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="n">CONVERGED_PROPERTY</span> <span class="o">+</span> <span class="s2">"#*#*"</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Whether the optimization of a configuration converged: False if any</span>
-<span class="sd">    record says "no", True if one says "yes" or "not optimized", None when there</span>
-<span class="sd">    is no record (results from before it was recorded)."""</span>
+<span class="sd">    record says it did not ("no", 0 or False, see NOT_CONVERGED), True if one</span>
+<span class="sd">    says "yes", 1 or "not optimized", None when there is no record (results from</span>
+<span class="sd">    before it was recorded)."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">values</span> <span class="o">=</span> <span class="n">properties</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pattern</span><span class="o">=</span><span class="n">pattern</span><span class="p">,</span> <span class="n">match</span><span class="o">=</span><span class="s2">"glob"</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
@@ -1771,7 +1896,7 @@
     <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">values</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"no"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">NOT_CONVERGED</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">return</span> <span class="n">result</span>
 
@@ -1800,6 +1925,7 @@
     <span class="n">structure_check</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">write_back</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="n">require_converged</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">conformer_provenance</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="n">counts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Put one configuration's species into the store: what :func:`harvest_job`</span>
@@ -1828,6 +1954,9 @@
 <span class="sd">      each (RMSD above ``CONFORMER_RMSD`` Å), is added as a new conformer</span>
 <span class="sd">      ``auto:&lt;geometry hash&gt;`` instead of being only logged; lookups use the</span>
 <span class="sd">      lowest.</span>
+
+<span class="sd">    `conformer_provenance` is stored with the geometry row (for a structure as</span>
+<span class="sd">    given, whether it is a known minimum; see :data:`AS_GIVEN_MINIMUM`).</span>
 
 <span class="sd">    Returns the tallies, `counts` updated in place when given.</span>
 <span class="sd">    """</span>
@@ -2066,6 +2195,7 @@
                     <span class="n">frequencies</span><span class="o">=</span><span class="n">extra</span><span class="p">(</span><span class="s2">"frequencies"</span><span class="p">),</span>
                     <span class="n">symmetry_number</span><span class="o">=</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">symmetry</span><span class="p">)</span> <span class="k">if</span> <span class="n">symmetry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">),</span>
                     <span class="n">moments</span><span class="o">=</span><span class="n">extra</span><span class="p">(</span><span class="s2">"moments of inertia"</span><span class="p">),</span>
+                    <span class="n">conformer_provenance</span><span class="o">=</span><span class="n">conformer_provenance</span><span class="p">,</span>
                     <span class="n">atomic_numbers</span><span class="o">=</span><span class="n">atomic_numbers</span><span class="p">,</span>
                     <span class="n">geometry_hash</span><span class="o">=</span><span class="n">fingerprint_hash</span><span class="p">,</span>
                     <span class="n">job</span><span class="o">=</span><span class="n">job</span><span class="p">,</span>
@@ -2341,6 +2471,105 @@
         <span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="c1">#: The embeddings :func:`is_rigid` makes, their random seed, and the RMSD (Å,</span>
+<span class="c1">#: hydrogens included, after MMFF) within which they are one minimum. Fixed, so</span>
+<span class="c1">#: the classification is reproducible (Science, 2026-12-02)</span>
+<span class="n">RIGID_EMBEDDINGS</span> <span class="o">=</span> <span class="mi">20</span>
+<span class="n">RIGID_SEED</span> <span class="o">=</span> <span class="mh">0xF00D</span>
+<span class="n">RIGID_RMSD</span> <span class="o">=</span> <span class="mf">0.1</span>
+
+<span class="c1">#: A rotor that makes no conformers: a symmetric top, an atom with three identical</span>
+<span class="c1">#: terminal neighbours (CH3, CF3, NH3+, SiH3, CCl3)</span>
+<span class="n">_SYMMETRIC_TOP</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"[$([X4](-[#1])(-[#1])-[#1]),$([X4](-[F])(-[F])-[F]),$([X4](-[Cl])(-[Cl])-[Cl]),"</span>
+    <span class="s2">"$([X4](-[Br])(-[Br])-[Br]),$([X4](-[I])(-[I])-[I])]"</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">rigid_reasons</span><span class="p">(</span><span class="n">smiles</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Why a species is not rigid: it has more than one conformer, so a</span>
+<span class="sd">    structure of it taken as given need not be its lowest (see :func:`is_rigid`).</span>
+<span class="sd">    Empty if it is rigid.</span>
+
+<span class="sd">    Not rigid is a species with a rotatable bond (RDKit's non-strict count with</span>
+<span class="sd">    the hydrogens explicit, so OH, NH and COOH rotors count; a bond to a</span>
+<span class="sd">    symmetric top such as CH3 or CF3 makes no conformers and does not), a</span>
+<span class="sd">    non-aromatic ring of four atoms or more, or embeddings (``RIGID_EMBEDDINGS``</span>
+<span class="sd">    ETKDG embeddings with seed ``RIGID_SEED``, optimized with MMFF or else UFF)</span>
+<span class="sd">    that are not all one minimum (:func:`conformer_rmsd` within ``RIGID_RMSD``</span>
+<span class="sd">    Å, hydrogens included). Atoms and diatomics are rigid. A species that</span>
+<span class="sd">    cannot be read or embedded is not."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">rdkit</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chem</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">rdkit.Chem</span><span class="w"> </span><span class="kn">import</span> <span class="n">AllChem</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
+        <span class="k">return</span> <span class="p">[</span><span class="s2">"RDKit is not available to check it"</span><span class="p">]</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.smiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">mol_from_smiles</span>
+
+    <span class="n">mol</span> <span class="o">=</span> <span class="n">mol_from_smiles</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mol</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"RDKit cannot read </span><span class="si">{</span><span class="n">smiles</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">mol</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">AddHs</span><span class="p">(</span><span class="n">mol</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">mol</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">AddHs</span><span class="p">(</span><span class="n">mol</span><span class="p">,</span> <span class="n">addCoords</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetNumAtoms</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">reasons</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">rotor</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">MolFromSmarts</span><span class="p">(</span><span class="s2">"[!D1&amp;!$(*#*)]-&amp;!@[!D1&amp;!$(*#*)]"</span><span class="p">)</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">MolFromSmarts</span><span class="p">(</span><span class="n">_SYMMETRIC_TOP</span><span class="p">)</span>
+    <span class="n">tops</span> <span class="o">=</span> <span class="p">{</span><span class="n">m</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetSubstructMatches</span><span class="p">(</span><span class="n">top</span><span class="p">)}</span>
+    <span class="n">rotors</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetSubstructMatches</span><span class="p">(</span><span class="n">rotor</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tops</span> <span class="ow">and</span> <span class="n">j</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tops</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">rotors</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">frozenset</span><span class="p">,</span><span class="w"> </span><span class="n">rotors</span><span class="p">)))</span><span class="si">}</span><span class="s2"> rotatable bond(s)"</span><span class="p">)</span>
+    <span class="n">rings</span> <span class="o">=</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetRingInfo</span><span class="p">()</span>
+    <span class="n">flexible</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">ring</span>
+        <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">rings</span><span class="o">.</span><span class="n">AtomRings</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ring</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">4</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">mol</span><span class="o">.</span><span class="n">GetAtomWithIdx</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">GetIsAromatic</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">flexible</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">flexible</span><span class="p">)</span><span class="si">}</span><span class="s2"> non-aromatic ring(s) of 4 atoms or more"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">reasons</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">reasons</span>
+    <span class="c1"># The backstop: the embeddings must all be one minimum</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">ids</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span>
+            <span class="n">AllChem</span><span class="o">.</span><span class="n">EmbedMultipleConfs</span><span class="p">(</span>
+                <span class="n">mol</span><span class="p">,</span> <span class="n">numConfs</span><span class="o">=</span><span class="n">RIGID_EMBEDDINGS</span><span class="p">,</span> <span class="n">randomSeed</span><span class="o">=</span><span class="n">RIGID_SEED</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ids</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[</span><span class="s2">"it cannot be embedded"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">AllChem</span><span class="o">.</span><span class="n">MMFFHasAllMoleculeParams</span><span class="p">(</span><span class="n">mol</span><span class="p">):</span>
+            <span class="n">AllChem</span><span class="o">.</span><span class="n">MMFFOptimizeMoleculeConfs</span><span class="p">(</span><span class="n">mol</span><span class="p">,</span> <span class="n">maxIters</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">AllChem</span><span class="o">.</span><span class="n">UFFOptimizeMoleculeConfs</span><span class="p">(</span><span class="n">mol</span><span class="p">,</span> <span class="n">maxIters</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"it cannot be embedded (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">)"</span><span class="p">]</span>
+    <span class="n">symbols</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span><span class="o">.</span><span class="n">GetSymbol</span><span class="p">()</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetAtoms</span><span class="p">()]</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetConformer</span><span class="p">(</span><span class="n">ids</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">GetPositions</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">conformer_rmsd</span><span class="p">(</span>
+            <span class="n">symbols</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">symbols</span><span class="p">,</span> <span class="n">mol</span><span class="o">.</span><span class="n">GetConformer</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">GetPositions</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">d</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">d</span> <span class="o">&gt;</span> <span class="n">RIGID_RMSD</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[</span><span class="s2">"its embeddings are not all one minimum"</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_rigid</span><span class="p">(</span><span class="n">smiles</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether a species has a single conformer (see :func:`rigid_reasons`): only</span>
+<span class="sd">    then is a structure of it taken as given its lowest, and may it take the</span>
+<span class="sd">    store's default (unlabelled) key."""</span>
+    <span class="k">return</span> <span class="ow">not</span> <span class="n">rigid_reasons</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
 
 
 <span class="c1"># -- where the store may be written --------------------------------------------</span>

@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.geometry_store &#8212; SEAMM thermochemistry Plug-in 2026.12.3 documentation</title>
+    <title>seamm_thermochemistry.geometry_store &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=15e53723"></script>
+    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.3" />
+  <meta name="docsearch:version" content="2026.12.4" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -524,6 +524,65 @@
 <span class="c1">#: Imaginary modes at or below this (cm⁻¹, magnitude) are numerical noise</span>
 <span class="n">IMAGINARY_TOLERANCE</span> <span class="o">=</span> <span class="mf">20.0</span>
 <span class="n">DUPLICATE_TOLERANCE</span> <span class="o">=</span> <span class="mf">0.1</span>  <span class="c1"># kJ/mol, as for the fragment table</span>
+
+<span class="c1">#: The conformer label of a structure harvested as the job computed it, not as</span>
+<span class="c1">#: its lowest conformer (a species-only record, a CBH target): "as given:</span>
+<span class="c1">#: &lt;job&gt;/&lt;system name&gt;", with its provenance saying whether it is an optimized,</span>
+<span class="c1">#: converged minimum, which alone lets it be a species' lowest conformer</span>
+<span class="n">AS_GIVEN</span> <span class="o">=</span> <span class="s2">"as given: "</span>
+<span class="n">AS_GIVEN_MINIMUM</span> <span class="o">=</span> <span class="s2">"as given: an optimized, converged minimum"</span>
+<span class="n">AS_GIVEN_NOT_A_MINIMUM</span> <span class="o">=</span> <span class="s2">"as given: not known to be an optimized, converged minimum"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">usable_as_lowest</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether a geometry row may be a species' lowest conformer: any row but an</span>
+<span class="sd">    "as given" one that is not known to be an optimized, converged minimum</span>
+<span class="sd">    without imaginary modes (Paul 2026-12-02). Rows reach here at one level,</span>
+<span class="sd">    charge and multiplicity already."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">str</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"conformer"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">AS_GIVEN</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"conformer_provenance"</span><span class="p">)</span> <span class="o">==</span> <span class="n">AS_GIVEN_MINIMUM</span>
+        <span class="ow">and</span> <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"n_imaginary"</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">lowest_row</span><span class="p">(</span><span class="n">rows</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The lowest conformer (E + ZPE) of geometry rows, or None if none has E and</span>
+<span class="sd">    ZPE: a tie within ``DUPLICATE_TOLERANCE`` goes to the local layer when the</span>
+<span class="sd">    rows carry their ``layer``. An "as given" row is a candidate only if</span>
+<span class="sd">    :func:`usable_as_lowest`; when one is chosen over a species' unlabelled row</span>
+<span class="sd">    it is said, in the row's ``note`` and the log, so that a value never changes</span>
+<span class="sd">    silently because another job ran."""</span>
+    <span class="n">usable</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">r</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span>
+        <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ZPE"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">usable_as_lowest</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">usable</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="n">r</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">r</span><span class="p">[</span><span class="s2">"E"</span><span class="p">]</span> <span class="o">+</span> <span class="n">r</span><span class="p">[</span><span class="s2">"ZPE"</span><span class="p">]</span>
+
+    <span class="n">best</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">usable</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">total</span><span class="p">)</span>
+    <span class="n">local</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">usable</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"layer"</span><span class="p">,</span> <span class="s2">"local"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"local"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">best</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"layer"</span><span class="p">,</span> <span class="s2">"local"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"local"</span> <span class="ow">and</span> <span class="n">local</span><span class="p">:</span>
+        <span class="n">candidate</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">local</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">total</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">total</span><span class="p">(</span><span class="n">candidate</span><span class="p">)</span> <span class="o">-</span> <span class="n">total</span><span class="p">(</span><span class="n">best</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">DUPLICATE_TOLERANCE</span><span class="p">:</span>
+            <span class="n">best</span> <span class="o">=</span> <span class="n">candidate</span>
+    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">best</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"conformer"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">AS_GIVEN</span><span class="p">):</span>
+        <span class="n">default</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">usable</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"conformer"</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="n">default</span><span class="p">:</span>
+            <span class="n">below</span> <span class="o">=</span> <span class="n">total</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">total</span><span class="p">))</span> <span class="o">-</span> <span class="n">total</span><span class="p">(</span><span class="n">best</span><span class="p">)</span>
+            <span class="n">best</span><span class="p">[</span><span class="s2">"note"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">best</span><span class="p">[</span><span class="s1">'species'</span><span class="p">]</span><span class="si">}</span><span class="s2">: the lowest conformer is the structure "</span>
+                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">best</span><span class="p">[</span><span class="s1">'conformer'</span><span class="p">]</span><span class="si">}</span><span class="s2">', </span><span class="si">{</span><span class="n">below</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> kJ/mol below the default "</span>
+                <span class="s2">"one; it is used."</span>
+            <span class="p">)</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">best</span><span class="p">[</span><span class="s2">"note"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">best</span>
+
 
 <span class="n">GEOMETRY_SCHEMA</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">CREATE TABLE IF NOT EXISTS geometry (</span>
@@ -1011,6 +1070,9 @@
 <span class="sd">    module docstring). The store provides ``_connect``, ``_readonly`` and</span>
 <span class="sd">    ``path``."""</span>
 
+    <span class="c1">#: The lowest conformer of geometry rows (see :func:`lowest_row`)</span>
+    <span class="n">lowest</span> <span class="o">=</span> <span class="nb">staticmethod</span><span class="p">(</span><span class="n">lowest_row</span><span class="p">)</span>
+
     <span class="c1"># -- writing ----------------------------------------------------------------</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_writer</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -1152,12 +1214,14 @@
             <span class="s2">"multiplicity = ? AND frequency_fingerprint = ?"</span><span class="p">,</span>
             <span class="n">record</span><span class="o">.</span><span class="n">key</span><span class="p">[:</span><span class="mi">4</span><span class="p">],</span>
         <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
-        <span class="c1"># Rows quarantined by hand are neither conformers nor the lowest</span>
+        <span class="c1"># Rows quarantined by hand are neither conformers nor the lowest, nor</span>
+        <span class="c1"># is a structure as given that is not known to be a minimum</span>
         <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">GeometryRecord</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">is_unusable</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"model_chemistry"</span><span class="p">])</span>
         <span class="p">]</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">usable_as_lowest</span><span class="p">(</span><span class="n">r</span><span class="p">)]</span>
         <span class="k">if</span> <span class="p">(</span>
             <span class="n">rows</span>
             <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
