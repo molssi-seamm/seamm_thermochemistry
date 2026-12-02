@@ -1672,7 +1672,9 @@ def _skeleton(mol):
     return Chem.MolToSmiles(m, canonical=True)
 
 
-def check_structure(symbols, coordinates, species, charge=None, multiplicity=None):
+def check_structure(
+    symbols, coordinates, species, charge=None, multiplicity=None, notes=None
+):
     """Why a structure is not one of its species, or None if it is.
 
     The bonds are perceived again from the coordinates, not taken from the
@@ -1684,6 +1686,14 @@ def check_structure(symbols, coordinates, species, charge=None, multiplicity=Non
     too close together (:func:`molsystem.vsepr.check_contacts`, which also
     catches ligands of a hypervalent centre on top of each other). Without RDKit
     nothing is checked.
+
+    A SMILES that RDKit's valence rules refuse (a neutral hypervalent centre
+    such as ``FBr(F)F`` or ``FCl(F)(F)(F)(F)(F)F``) is read without them: its
+    atoms, connections and formal charge are still checked, as are the contacts,
+    but its radical electrons are not known, so the multiplicity is not
+    checked. That is not a problem with the structure; it is said in `notes`
+    (a list, if given) and logged. Only a SMILES RDKit cannot parse at all is a
+    problem.
     """
     try:
         from rdkit import Chem
@@ -1693,14 +1703,32 @@ def check_structure(symbols, coordinates, species, charge=None, multiplicity=Non
         reference = Chem.MolFromSmiles(species)
     except Exception:
         reference = None
+    sanitized = reference is not None
     if reference is None:
-        return f"the species {species} is not a SMILES RDKit can read"
+        # RDKit's valence rules refuse hypervalent centres: read the graph as
+        # written (explicit atoms, bonds and formal charges), without them
+        try:
+            reference = Chem.MolFromSmiles(species, sanitize=False)
+            if reference is not None:
+                reference.UpdatePropertyCache(strict=False)
+        except Exception:
+            reference = None
+        if reference is None:
+            return f"the species {species} is not a SMILES RDKit can parse"
+        note = (
+            f"RDKit's valence rules do not accept {species}, so it was checked "
+            "as written (atoms, connections, charge, contacts) but its "
+            "multiplicity was not"
+        )
+        logger.info(note)
+        if notes is not None:
+            notes.append(note)
     if charge is not None and Chem.GetFormalCharge(reference) != int(charge):
         return (
             f"the charge {charge} is not that of {species} "
             f"({Chem.GetFormalCharge(reference)})"
         )
-    if multiplicity is not None:
+    if multiplicity is not None and sanitized:
         # Only the parity is fixed by the SMILES: radical electrons may pair (a
         # singlet carbene or silylene, BH, singlet O2) or not. Which spin state is
         # the ground state is another check (store_tools.ground_state_multiplicity)

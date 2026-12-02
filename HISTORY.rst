@@ -1,6 +1,17 @@
 =======
 History
 =======
+2026.12.2 -- Bugfix: hypervalent species are checked, not refused
+    * check_structure() reported a species whose SMILES RDKit's valence rules refuse (a
+      neutral hypervalent centre such as FBr(F)F, FBr(F)(F)(F)F or FCl(F)(F)(F)(F)(F)F;
+      also Cl[Cl-]Cl) as a problem, "not a SMILES RDKit can read", so a correct
+      structure was taken for one that had changed. Such a SMILES is now read as
+      written, without the valence rules: its atoms, the connections perceived from
+      the coordinates, its formal charge and the contacts between atoms are checked as
+      before. Only the multiplicity cannot be checked (RDKit does not know its radical
+      electrons); that is logged and returned in the new optional notes list, not as a
+      problem. A SMILES RDKit cannot parse at all is still a problem.
+
 2026.11.25 -- Bugfix: references are found for any resonance form of a species
     * ATcT entries and the reference library were matched by canonical SMILES only, so
       a species written as another resonance form was not found: methyl azide's CBH
