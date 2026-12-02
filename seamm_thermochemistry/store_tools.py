@@ -454,11 +454,20 @@ def sanity_check(store, *, atct=None):
                 f"{label}: {g['n_imaginary']} imaginary mode(s), the largest "
                 f"{g['max_imaginary']:.0f}i cm^-1 (> {IMAGINARY_TOLERANCE:.0f}i)",
             )
+        notes = []
         problem = check_structure(
-            g["symbols"], g["coordinates"], g["species"], g["charge"], g["multiplicity"]
+            g["symbols"],
+            g["coordinates"],
+            g["species"],
+            g["charge"],
+            g["multiplicity"],
+            notes=notes,
         )
         if problem:
             add(key, f"{label}: {problem}")
+        elif notes:
+            # hypervalent species are kept out of the store for now
+            add(key, f"{label}: {notes[0]}; hypervalent species are not stored")
     for f in _rows(store, "fragment"):
         states.add((f["species"], f["charge"], f["multiplicity"]))
     for species, charge, multiplicity in sorted(states, key=str):

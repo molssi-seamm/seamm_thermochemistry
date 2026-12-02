@@ -1,6 +1,30 @@
 =======
 History
 =======
+2026.12.2 -- Bugfix: hypervalent species are checked, not refused; ClF2 is a doublet
+    * check_structure() reported a species whose SMILES RDKit's valence rules refuse (a
+      hypervalent centre: FBr(F)F, FBr(F)(F)(F)F, FCl(F)(F)(F)(F)(F)F, Cl[Cl-]Cl,
+      F[Cl]F) as a problem, "not a SMILES RDKit can read", so a correct structure was
+      taken for one that had changed. Such a SMILES is now read with the valence rules
+      relaxed (mol_from_smiles, as the CBH reads it) and checked as before: atoms,
+      the connections perceived from the coordinates, formal charge, contacts. That it
+      was read so is logged and returned in the new optional notes list.
+    * The multiplicity is now checked by the parity of the electrons, which needs no
+      radical perception, so it is checked for hypervalent species too.
+    * ground_state_multiplicity() gave F[Cl]F (ClF2, 35 electrons) a singlet: RDKit
+      perceives no radical on a hypervalent centre. The unpaired electrons now take the
+      parity of the electrons, so ClF2 is a doublet. Species RDKit reads as they are
+      are unchanged.
+    * Hypervalent species are kept out of the fragment store for now: harvest refuses
+      them ("not stored: ..."), and the store check lists them.
+    * Fluoro- and chloromethylidyne, CF and CCl ([C]F, [C]Cl, X 2Pi), are doublets in
+      the ground-state tables; their SMILES' three dots made them quartets.
+    * New electron_count(smiles): the electrons of a species, whose parity is that of
+      its unpaired electrons.
+    * RDKit is kept below 2026.9.3: that release's ETKDG no longer embeds one strained
+      cage fragment with the CBH's fixed seed, which would change which stereo labels
+      such fragments keep. Production runs 2026.9.2.
+
 2026.11.25 -- Bugfix: references are found for any resonance form of a species
     * ATcT entries and the reference library were matched by canonical SMILES only, so
       a species written as another resonance form was not found: methyl azide's CBH

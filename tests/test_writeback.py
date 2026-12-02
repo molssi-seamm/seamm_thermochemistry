@@ -355,3 +355,17 @@ def test_harvest_hook_declares_the_marker_it_consumes():
     from seamm_thermochemistry.hooks import MARKER, harvest_finished_job
 
     assert harvest_finished_job.consumes == (MARKER,)
+
+
+def test_a_hypervalent_species_is_not_written_yet(db, store):
+    """BrF3 (FBr(F)F, which RDKit's valence rules refuse) passes the structure
+    check but stays out of the store for now (science, 2026-12-02)."""
+    # T-shaped, placed by the built structure's own atom order
+    ligands = iter([[1.81, 0.0, 0.0], [-1.81, 0.0, 0.0], [0.0, 1.72, 0.0]])
+    probe = db.create_system(name="probe").create_configuration(name="probe")
+    probe.from_smiles("FBr(F)F")
+    xyz = [[0.0, 0.0, 0.0] if s == "Br" else next(ligands) for s in probe.atoms.symbols]
+    c = _species(db, "FBr(F)F", xyz, -6700000.0)
+    counts = _write(store, c, "FBr(F)F")
+    assert counts["geometry"] == {} and counts["energy"] == {}
+    assert "not stored" in counts["skipped"][0] and "relaxed" in counts["skipped"][0]
