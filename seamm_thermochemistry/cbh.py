@@ -653,8 +653,16 @@ def ground_state_multiplicity(smiles):
     however they are written (another resonance form or radical-dot notation of
     the same species, by :func:`.atct.same_species`'s keys); otherwise its
     unpaired electrons + 1, as the SMILES implies (a radical centre ``[CH3]`` is
-    a doublet, ``[CH2]`` a triplet)."""
-    _, _, radicals, _ = _composition(smiles)
+    a doublet, ``[CH2]`` a triplet).
+
+    RDKit does not perceive radicals on a hypervalent centre (F[Cl]F, ClF2, has
+    none by its count), so the unpaired electrons are made to have the parity of
+    the electrons: an odd number of electrons always leaves one unpaired."""
+    elements, charge, radicals, _ = _composition(smiles)
+    table = _rdkit().GetPeriodicTable()
+    electrons = sum(table.GetAtomicNumber(e) * n for e, n in elements.items()) - charge
+    if (electrons - radicals) % 2:
+        radicals += 1
     key = canonical_smiles(smiles, stereo=False)
     if key is not None:
         if key in {canonical_smiles(x, stereo=False) for x in SINGLET_GROUND_STATES}:

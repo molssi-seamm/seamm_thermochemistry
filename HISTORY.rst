@@ -1,16 +1,22 @@
 =======
 History
 =======
-2026.12.2 -- Bugfix: hypervalent species are checked, not refused
+2026.12.2 -- Bugfix: hypervalent species are checked, not refused; ClF2 is a doublet
     * check_structure() reported a species whose SMILES RDKit's valence rules refuse (a
-      neutral hypervalent centre such as FBr(F)F, FBr(F)(F)(F)F or FCl(F)(F)(F)(F)(F)F;
-      also Cl[Cl-]Cl) as a problem, "not a SMILES RDKit can read", so a correct
-      structure was taken for one that had changed. Such a SMILES is now read as
-      written, without the valence rules: its atoms, the connections perceived from
-      the coordinates, its formal charge and the contacts between atoms are checked as
-      before. Only the multiplicity cannot be checked (RDKit does not know its radical
-      electrons); that is logged and returned in the new optional notes list, not as a
-      problem. A SMILES RDKit cannot parse at all is still a problem.
+      hypervalent centre: FBr(F)F, FBr(F)(F)(F)F, FCl(F)(F)(F)(F)(F)F, Cl[Cl-]Cl,
+      F[Cl]F) as a problem, "not a SMILES RDKit can read", so a correct structure was
+      taken for one that had changed. Such a SMILES is now read with the valence rules
+      relaxed (mol_from_smiles, as the CBH reads it) and checked as before: atoms,
+      the connections perceived from the coordinates, formal charge, contacts. That it
+      was read so is logged and returned in the new optional notes list.
+    * The multiplicity is now checked by the parity of the electrons, which needs no
+      radical perception, so it is checked for hypervalent species too.
+    * ground_state_multiplicity() gave F[Cl]F (ClF2, 35 electrons) a singlet: RDKit
+      perceives no radical on a hypervalent centre. The unpaired electrons now take the
+      parity of the electrons, so ClF2 is a doublet. Species RDKit reads as they are
+      are unchanged.
+    * Hypervalent species are kept out of the fragment store for now: harvest refuses
+      them ("not stored: ..."), and the store check lists them.
 
 2026.11.25 -- Bugfix: references are found for any resonance form of a species
     * ATcT entries and the reference library were matched by canonical SMILES only, so

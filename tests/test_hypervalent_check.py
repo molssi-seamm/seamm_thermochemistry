@@ -43,7 +43,7 @@ def test_hypervalent_targets_are_checked_as_written():
     ):
         notes = []
         assert check_structure(symbols, xyz, species, 0, 1, notes=notes) is None
-        assert len(notes) == 1 and "multiplicity was not" in notes[0]
+        assert len(notes) == 1 and "relaxed" in notes[0]
 
 
 def test_an_anion_with_a_hypervalent_centre():
@@ -66,4 +66,19 @@ def test_wrong_atoms_or_a_garbled_smiles_are_still_problems():
     symbols, xyz = brf3()
     assert "atoms" in check_structure(symbols, xyz, "FBr(F)(F)(F)F", 0, 1)
     assert "cannot" not in (check_structure(symbols, xyz, "FBr(F)F", 0, 1) or "")
-    assert "parse" in check_structure(symbols, xyz, "F[Br(F", 0, 1)
+    assert "read" in check_structure(symbols, xyz, "F[Br(F", 0, 1)
+
+
+def test_a_hypervalent_radical_needs_an_even_multiplicity():
+    """ClF2 (F[Cl]F, 35 electrons) is a doublet: RDKit perceives no radical on
+    the hypervalent Cl, so the parity comes from the electrons."""
+    from seamm_thermochemistry import cbh
+
+    assert cbh.ground_state_multiplicity("F[Cl]F") == 2
+    assert cbh.ground_state_multiplicity("FBr(F)F") == 1  # 62 electrons
+    assert cbh.ground_state_multiplicity("[CH3]") == 2  # unchanged
+    assert cbh.ground_state_multiplicity("C") == 1
+    symbols = ["Cl", "F", "F"]
+    xyz = [[0.0, 0.0, 0.0], [1.70, 0.0, 0.0], [-1.70, 0.0, 0.0]]
+    assert check_structure(symbols, xyz, "F[Cl]F", 0, 2) is None
+    assert "multiplicity" in check_structure(symbols, xyz, "F[Cl]F", 0, 1)
