@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.ladder &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
+    <title>seamm_thermochemistry.ladder &#8212; SEAMM thermochemistry Plug-in 2026.12.5 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
+    <script src="../../_static/documentation_options.js?v=7a1423f7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.4" />
+  <meta name="docsearch:version" content="2026.12.5" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -462,7 +462,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.atct</span><span class="w"> </span><span class="kn">import</span> <span class="n">ATcT</span><span class="p">,</span> <span class="n">AmbiguousEntry</span><span class="p">,</span> <span class="n">MissingEntry</span><span class="p">,</span> <span class="n">reaction_uncertainty</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.fragment_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">FragmentStore</span><span class="p">,</span> <span class="n">fragment_store_path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.fragment_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">FragmentStore</span><span class="p">,</span> <span class="n">fragment_store_path</span><span class="p">,</span> <span class="n">geometry_level_of</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
@@ -501,6 +501,14 @@
         <span class="k">return</span> <span class="n">tables</span><span class="o">.</span><span class="n">lookup</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">charge</span><span class="o">=</span><span class="n">q</span><span class="p">,</span> <span class="n">multiplicity</span><span class="o">=</span><span class="n">radicals</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="n">MissingEntry</span><span class="p">,</span> <span class="n">AmbiguousEntry</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_add_flags</span><span class="p">(</span><span class="n">prov</span><span class="p">,</span> <span class="n">energy</span><span class="p">,</span> <span class="n">frequencies</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Copy the store's flags of the records used (see</span>
+<span class="sd">    :func:`seamm_thermochemistry.geometry_store.flags_of`) into the provenance."""</span>
+    <span class="k">for</span> <span class="n">part</span><span class="p">,</span> <span class="n">record</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"energy"</span><span class="p">,</span> <span class="n">energy</span><span class="p">),</span> <span class="p">(</span><span class="s2">"frequencies"</span><span class="p">,</span> <span class="n">frequencies</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">prov</span><span class="p">:</span>
+            <span class="n">prov</span><span class="p">[</span><span class="n">part</span><span class="p">][</span><span class="s2">"flags"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"flags"</span><span class="p">])</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_own_rung</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">protect</span><span class="p">,</span> <span class="n">max_rung</span><span class="o">=</span><span class="mi">6</span><span class="p">):</span>
@@ -677,7 +685,7 @@
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">store</span><span class="o">.</span><span class="n">n_geometries</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">LadderError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The fragment store </span><span class="si">{</span><span class="n">store</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2"> is empty or missing"</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">level</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">level</span><span class="p">,</span> <span class="n">geometry_level</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="n">_</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">radicals</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">cbh</span><span class="o">.</span><span class="n">_composition</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
             <span class="n">smiles</span><span class="p">,</span>
@@ -685,6 +693,7 @@
             <span class="n">multiplicity</span><span class="o">=</span><span class="n">radicals</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
             <span class="n">energy_fingerprint</span><span class="o">=</span><span class="n">level</span><span class="p">,</span>
             <span class="n">model_chemistry</span><span class="o">=</span><span class="n">level</span><span class="p">,</span>
+            <span class="n">geometry_level</span><span class="o">=</span><span class="n">geometry_level</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">split_level</span><span class="p">(</span><span class="n">smiles</span><span class="p">):</span>
@@ -718,6 +727,7 @@
                 <span class="n">k</span><span class="p">:</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"job"</span><span class="p">,</span> <span class="s2">"configuration"</span><span class="p">,</span> <span class="s2">"verified"</span><span class="p">,</span> <span class="s2">"conformer"</span><span class="p">)</span>
             <span class="p">},</span>
         <span class="p">}</span>
+        <span class="n">_add_flags</span><span class="p">(</span><span class="n">prov</span><span class="p">,</span> <span class="n">e</span> <span class="ow">or</span> <span class="n">g</span><span class="p">,</span> <span class="n">g</span><span class="p">)</span>
         <span class="n">H0</span> <span class="o">=</span> <span class="n">H298</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">best</span><span class="p">[</span><span class="s2">"ZPE"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">H0</span> <span class="o">=</span> <span class="n">best</span><span class="p">[</span><span class="s2">"E"</span><span class="p">]</span> <span class="o">+</span> <span class="n">zpe_scale</span> <span class="o">*</span> <span class="n">best</span><span class="p">[</span><span class="s2">"ZPE"</span><span class="p">]</span>
@@ -733,12 +743,31 @@
         <span class="n">split</span> <span class="o">=</span> <span class="n">split_level</span><span class="p">(</span><span class="n">smiles</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">split</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">split</span>
-        <span class="n">e</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">energy_level</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">e</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no energy at '</span><span class="si">{</span><span class="n">energy_level</span><span class="si">}</span><span class="s2">' in the store"</span>
-        <span class="n">f</span> <span class="o">=</span> <span class="n">e</span> <span class="k">if</span> <span class="n">frequency_level</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">frequency_level</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">f</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no frequencies at '</span><span class="si">{</span><span class="n">frequency_level</span><span class="si">}</span><span class="s2">' in the store"</span>
+        <span class="k">if</span> <span class="n">frequency_level</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">e</span> <span class="o">=</span> <span class="n">f</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">energy_level</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">e</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no energy at '</span><span class="si">{</span><span class="n">energy_level</span><span class="si">}</span><span class="s2">' in the store"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># The energy must be on a geometry of the frequency level: the</span>
+            <span class="c1"># thermal corrections belong to that geometry</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">frequency_level</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">f</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">(</span>
+                    <span class="kc">None</span><span class="p">,</span>
+                    <span class="kc">None</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"no frequencies at '</span><span class="si">{</span><span class="n">frequency_level</span><span class="si">}</span><span class="s2">' in the store"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="n">e</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">energy_level</span><span class="p">,</span> <span class="n">geometry_level</span><span class="o">=</span><span class="n">geometry_level_of</span><span class="p">(</span><span class="n">f</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">e</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">elsewhere</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">smiles</span><span class="p">,</span> <span class="n">energy_level</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">elsewhere</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">elsewhere</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"E"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="p">(</span>
+                        <span class="kc">None</span><span class="p">,</span>
+                        <span class="kc">None</span><span class="p">,</span>
+                        <span class="sa">f</span><span class="s2">"the energy at '</span><span class="si">{</span><span class="n">energy_level</span><span class="si">}</span><span class="s2">' in the store is not on "</span>
+                        <span class="sa">f</span><span class="s2">"the '</span><span class="si">{</span><span class="n">frequency_level</span><span class="si">}</span><span class="s2">' geometry"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no energy at '</span><span class="si">{</span><span class="n">energy_level</span><span class="si">}</span><span class="s2">' in the store"</span>
         <span class="n">prov</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"energy"</span><span class="p">:</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"job"</span><span class="p">,</span> <span class="s2">"configuration"</span><span class="p">,</span> <span class="s2">"verified"</span><span class="p">)},</span>
         <span class="p">}</span>
@@ -746,6 +775,7 @@
             <span class="n">prov</span><span class="p">[</span><span class="s2">"frequencies"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="n">k</span><span class="p">:</span> <span class="n">f</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"job"</span><span class="p">,</span> <span class="s2">"configuration"</span><span class="p">,</span> <span class="s2">"verified"</span><span class="p">)</span>
             <span class="p">}</span>
+        <span class="n">_add_flags</span><span class="p">(</span><span class="n">prov</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
         <span class="n">H0</span> <span class="o">=</span> <span class="n">H298</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ZPE"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">H0</span> <span class="o">=</span> <span class="n">e</span><span class="p">[</span><span class="s2">"E"</span><span class="p">]</span> <span class="o">+</span> <span class="n">zpe_scale</span> <span class="o">*</span> <span class="n">f</span><span class="p">[</span><span class="s2">"ZPE"</span><span class="p">]</span>
@@ -885,6 +915,15 @@
         <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">values</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">v</span><span class="p">[</span><span class="s2">"rung"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">v</span><span class="p">[</span><span class="s2">"provenance"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verified"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
     <span class="p">)</span>
+    <span class="n">flagged</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
+        <span class="n">s</span>
+        <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">values</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">v</span><span class="p">[</span><span class="s2">"rung"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">part</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">v</span><span class="p">[</span><span class="s2">"provenance"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
     <span class="n">data</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
         <span class="s2">"created"</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(</span><span class="n">timespec</span><span class="o">=</span><span class="s2">"seconds"</span><span class="p">),</span>
@@ -898,6 +937,7 @@
         <span class="s2">"species"</span><span class="p">:</span> <span class="n">values</span><span class="p">,</span>
         <span class="s2">"missing"</span><span class="p">:</span> <span class="n">missing</span><span class="p">,</span>
         <span class="s2">"unverified"</span><span class="p">:</span> <span class="n">unverified</span><span class="p">,</span>
+        <span class="s2">"flagged"</span><span class="p">:</span> <span class="n">flagged</span><span class="p">,</span>
         <span class="s2">"method_uncertainty"</span><span class="p">:</span> <span class="n">method</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="k">return</span> <span class="n">Ladder</span><span class="p">(</span><span class="n">data</span><span class="p">)</span></div>

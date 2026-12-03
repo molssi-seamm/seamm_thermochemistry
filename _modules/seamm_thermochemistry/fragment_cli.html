@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_cli &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
+    <title>seamm_thermochemistry.fragment_cli &#8212; SEAMM thermochemistry Plug-in 2026.12.5 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
+    <script src="../../_static/documentation_options.js?v=7a1423f7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.4" />
+  <meta name="docsearch:version" content="2026.12.5" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -440,6 +440,9 @@
 <span class="sd">    seamm-thermochemistry-fragments writeback-log [--job JOB] [--species SMILES]</span>
 <span class="sd">    seamm-thermochemistry-fragments duplicates --layers [--official FILE]</span>
 <span class="sd">    seamm-thermochemistry-fragments migrate [--store FILE]</span>
+<span class="sd">    seamm-thermochemistry-fragments flag --job JOB --configuration C ... --text TEXT</span>
+<span class="sd">    seamm-thermochemistry-fragments flag --table T --id N ... --clear REASON</span>
+<span class="sd">    seamm-thermochemistry-fragments flagged</span>
 <span class="sd">    seamm-thermochemistry-fragments merge SOURCE.db ... [--store FILE]</span>
 <span class="sd">    seamm-thermochemistry-fragments export --out FILE [--label TEXT]</span>
 <span class="sd">    seamm-thermochemistry-fragments official build --version V --out FILE</span>
@@ -602,11 +605,48 @@
         <span class="s2">"official store."</span><span class="p">,</span>
     <span class="p">)</span>
 
-    <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span>
+    <span class="n">migrate</span> <span class="o">=</span> <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span>
         <span class="s2">"migrate"</span><span class="p">,</span>
-        <span class="n">help</span><span class="o">=</span><span class="s2">"Bring the local store up to date (the meta table; model chemistries "</span>
-        <span class="s2">"stored bare with their program), after a dated backup."</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"Bring the local store up to date (the geometry level in the "</span>
+        <span class="s2">"fragment table's key; the meta table; model chemistries stored bare with "</span>
+        <span class="s2">"their program), after a dated backup."</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">migrate</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
+        <span class="s2">"--dry-run"</span><span class="p">,</span>
+        <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"Say what would change, without writing or copying anything."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">migrate</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
+        <span class="s2">"--key-only"</span><span class="p">,</span>
+        <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"Only the schema (the geometry level in the key, the tables): leave "</span>
+        <span class="s2">"the model chemistries as they are."</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">flag</span> <span class="o">=</span> <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span>
+        <span class="s2">"flag"</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"Flag rows by hand (e.g. 'unverified source: ...' for rows whose "</span>
+        <span class="s2">"source configuration is gone): their values stay and lookups still "</span>
+        <span class="s2">"return them, with the flag. Or clear the flags of rows."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">flag</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--job"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"The rows from this job (its id, e.g. 6074)."</span><span class="p">)</span>
+    <span class="n">flag</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
+        <span class="s2">"--configuration"</span><span class="p">,</span>
+        <span class="n">nargs</span><span class="o">=</span><span class="s2">"+"</span><span class="p">,</span>
+        <span class="n">help</span><span class="o">=</span><span class="s2">"With --job: only the rows from these configurations of it."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">flag</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
+        <span class="s2">"--table"</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="p">(</span><span class="s2">"fragment"</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">),</span> <span class="n">help</span><span class="o">=</span><span class="s2">"With --id."</span>
+    <span class="p">)</span>
+    <span class="n">flag</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--id"</span><span class="p">,</span> <span class="n">nargs</span><span class="o">=</span><span class="s2">"+"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Rows of --table."</span><span class="p">)</span>
+    <span class="n">what</span> <span class="o">=</span> <span class="n">flag</span><span class="o">.</span><span class="n">add_mutually_exclusive_group</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">what</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--text"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"The flag, e.g. 'unverified source: ...'."</span><span class="p">)</span>
+    <span class="n">what</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--clear"</span><span class="p">,</span> <span class="n">metavar</span><span class="o">=</span><span class="s2">"REASON"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Clear the rows' flags."</span><span class="p">)</span>
+    <span class="n">flag</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
+        <span class="s2">"--dry-run"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Say which rows, writing nothing."</span>
+    <span class="p">)</span>
+
+    <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span><span class="s2">"flagged"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"List the rows flagged now, with their flags."</span><span class="p">)</span>
 
     <span class="n">merge</span> <span class="o">=</span> <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span>
         <span class="s2">"merge"</span><span class="p">,</span>
@@ -889,17 +929,73 @@
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">d</span><span class="p">[</span><span class="s1">'official'</span><span class="p">]</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">d</span><span class="p">[</span><span class="s1">'difference'</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> kJ/mol apart; </span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2">"</span>
                 <span class="p">)</span>
         <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"migrate"</span><span class="p">:</span>
-            <span class="n">result</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">migrate_store</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">store</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">result</span><span class="p">[</span><span class="s2">"backup"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">migrate_store</span><span class="p">(</span>
+                <span class="n">args</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">,</span> <span class="n">normalize_names</span><span class="o">=</span><span class="ow">not</span> <span class="n">args</span><span class="o">.</span><span class="n">key_only</span>
+            <span class="p">)</span>
+            <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s2">"schema"</span><span class="p">]</span>
+            <span class="n">changed</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">t</span><span class="si">}</span><span class="s2"> rows"</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">result</span><span class="p">[</span><span class="s2">"changed"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+            <span class="n">levels</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s2">"geometry levels"</span><span class="p">]</span>
+            <span class="n">levels</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"; geometry levels: "</span>
+                <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">how</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">levels</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+                <span class="k">if</span> <span class="n">levels</span>
+                <span class="k">else</span> <span class="s2">""</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Dry run, nothing written: schema </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2"> -&gt; </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">; names "</span>
+                    <span class="sa">f</span><span class="s2">"normalized: </span><span class="si">{</span><span class="n">changed</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'none'</span><span class="si">}{</span><span class="n">levels</span><span class="si">}</span><span class="s2">."</span>
+                <span class="p">)</span>
+            <span class="k">elif</span> <span class="n">result</span><span class="p">[</span><span class="s2">"backup"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="nb">print</span><span class="p">(</span><span class="s2">"The store is up to date; nothing changed."</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s2">"schema"</span><span class="p">]</span>
-                <span class="n">changed</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">t</span><span class="si">}</span><span class="s2"> rows"</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">result</span><span class="p">[</span><span class="s2">"changed"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-                <span class="p">)</span>
                 <span class="nb">print</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"Migrated (schema </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2"> -&gt; </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">; names normalized: "</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">changed</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'none'</span><span class="si">}</span><span class="s2">). Backup: </span><span class="si">{</span><span class="n">result</span><span class="p">[</span><span class="s1">'backup'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">changed</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'none'</span><span class="si">}{</span><span class="n">levels</span><span class="si">}</span><span class="s2">). Backup: </span><span class="si">{</span><span class="n">result</span><span class="p">[</span><span class="s1">'backup'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+                <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"flag"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">job</span> <span class="ow">and</span> <span class="n">args</span><span class="o">.</span><span class="n">text</span><span class="p">:</span>
+                <span class="n">done</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">flag_job_rows</span><span class="p">(</span>
+                    <span class="n">args</span><span class="o">.</span><span class="n">store</span><span class="p">,</span>
+                    <span class="n">args</span><span class="o">.</span><span class="n">job</span><span class="p">,</span>
+                    <span class="n">args</span><span class="o">.</span><span class="n">configuration</span><span class="p">,</span>
+                    <span class="n">args</span><span class="o">.</span><span class="n">text</span><span class="p">,</span>
+                    <span class="n">dry_run</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">table</span> <span class="ow">and</span> <span class="n">args</span><span class="o">.</span><span class="n">id</span><span class="p">:</span>
+                <span class="n">store</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">FragmentStore</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="ow">not</span> <span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">)</span>
+                <span class="k">with</span> <span class="n">store</span><span class="p">:</span>
+                    <span class="n">method</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">flag</span> <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">text</span> <span class="k">else</span> <span class="n">store</span><span class="o">.</span><span class="n">clear_flags</span>
+                    <span class="n">done</span> <span class="o">=</span> <span class="p">{</span>
+                        <span class="n">args</span><span class="o">.</span><span class="n">table</span><span class="p">:</span> <span class="n">method</span><span class="p">(</span>
+                            <span class="n">args</span><span class="o">.</span><span class="n">table</span><span class="p">,</span>
+                            <span class="n">args</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                            <span class="n">args</span><span class="o">.</span><span class="n">text</span> <span class="ow">or</span> <span class="n">args</span><span class="o">.</span><span class="n">clear</span><span class="p">,</span>
+                            <span class="n">dry_run</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">,</span>
+                        <span class="p">)</span>
+                    <span class="p">}</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">parser</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                    <span class="s2">"flag needs --job and --configuration (with --text), or "</span>
+                    <span class="s2">"--table and --id"</span>
+                <span class="p">)</span>
+            <span class="n">verb</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span> <span class="s2">"Would flag"</span><span class="p">,</span>
+                <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span> <span class="s2">"Flagged"</span><span class="p">,</span>
+                <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span> <span class="s2">"Would clear the flags of"</span><span class="p">,</span>
+                <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span> <span class="s2">"Cleared the flags of"</span><span class="p">,</span>
+            <span class="p">}[(</span><span class="nb">bool</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">text</span><span class="p">),</span> <span class="n">args</span><span class="o">.</span><span class="n">dry_run</span><span class="p">)]</span>
+            <span class="k">for</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span> <span class="ow">in</span> <span class="n">done</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="n">ids</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"none (nothing to do)"</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">verb</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> rows: </span><span class="si">{</span><span class="n">ids</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"flagged"</span><span class="p">:</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">FragmentStore</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">store</span><span class="p">)</span><span class="o">.</span><span class="n">flagged</span><span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="s2">"No rows are flagged."</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'table'</span><span class="p">]</span><span class="si">}</span><span class="s2"> row </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'row'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'species'</span><span class="p">]</span><span class="si">}</span><span class="s2">): "</span>
+                    <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"flags"</span><span class="p">])</span>
                 <span class="p">)</span>
         <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"merge"</span><span class="p">:</span>
             <span class="n">counts</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">merge_stores</span><span class="p">(</span>
@@ -975,6 +1071,8 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_print</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
     <span class="n">flag</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"verified"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">" [unverified]"</span>
+    <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">):</span>
+        <span class="n">flag</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" [flagged: </span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'flags'</span><span class="p">])</span><span class="si">}</span><span class="s2">]"</span>
     <span class="n">values</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"E"</span><span class="p">,</span> <span class="s2">"ZPE"</span><span class="p">,</span> <span class="s2">"H"</span><span class="p">)</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="p">)</span>

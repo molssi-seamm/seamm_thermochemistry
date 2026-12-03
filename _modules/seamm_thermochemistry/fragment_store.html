@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
+    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.5 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
+    <script src="../../_static/documentation_options.js?v=7a1423f7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.4" />
+  <meta name="docsearch:version" content="2026.12.5" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -440,11 +440,20 @@
 <span class="sd">promotes them with insert-or-ignore and full provenance.</span>
 
 <span class="sd">A record is keyed by the species identity (canonical SMILES, charge and spin</span>
-<span class="sd">multiplicity) and two opaque *fingerprints*: the one of the calculation that</span>
-<span class="sd">gave the energy and the one of the calculation that gave the frequencies</span>
-<span class="sd">(ZPE and thermal enthalpy), which can be at different levels. The QC step</span>
-<span class="sd">owns the fingerprint (a hash of the generated input without the lines that do</span>
-<span class="sd">not affect the energy, plus program and version); this module never</span>
+<span class="sd">multiplicity), two opaque *fingerprints* -- the one of the calculation that</span>
+<span class="sd">gave the energy and the one of the calculation that gave the frequencies (ZPE</span>
+<span class="sd">and thermal enthalpy), which can be at different levels -- and the *geometry</span>
+<span class="sd">level* (``geometry_level``): the frequency fingerprint of the level whose</span>
+<span class="sd">geometry the energy was computed on. A record with thermal data is at its own</span>
+<span class="sd">frequency level; a record of an energy alone (a single point at a higher</span>
+<span class="sd">level) is at the level of the geometry it was computed on, so single points on</span>
+<span class="sd">r2SCAN-3c and on PBE0 geometries, say, are two records, not one. An energy</span>
+<span class="sd">alone at the level its structure was optimized at (a run without thermal</span>
+<span class="sd">corrections) is on its own geometry: its level is its energy fingerprint. '' means that</span>
+<span class="sd">the geometry level is not known (a record from before schema 5 that nothing</span>
+<span class="sd">else in the store places). The QC step owns the fingerprint (a hash of the</span>
+<span class="sd">generated input without the lines that do not affect the energy, plus program</span>
+<span class="sd">and version); this module never</span>
 <span class="sd">interprets it. The model chemistry string is kept for people to read. A</span>
 <span class="sd">record without a fingerprint is keyed on the model chemistry and code</span>
 <span class="sd">version instead and flagged *unverified*: it is used only when nothing</span>
@@ -463,11 +472,14 @@
 <span class="sd">log message, and the caller computes the species.</span>
 <span class="sd">"""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.geometry_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># noqa: F401 (AS_GIVEN* re-exported)</span>
@@ -524,14 +536,17 @@
     <span class="s2">""</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span>
 <span class="p">}</span>
 
-<span class="n">_SCHEMA</span> <span class="o">=</span> <span class="s2">"""</span>
-<span class="s2">CREATE TABLE IF NOT EXISTS fragment (</span>
+<span class="c1">#: The fragment table, with its name as a placeholder (the schema 5 migration</span>
+<span class="c1">#: builds the new table under another name)</span>
+<span class="n">_FRAGMENT_TABLE</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">CREATE TABLE IF NOT EXISTS </span><span class="si">{name}</span><span class="s2"> (</span>
 <span class="s2">    id INTEGER PRIMARY KEY,</span>
 <span class="s2">    species TEXT NOT NULL,</span>
 <span class="s2">    charge INTEGER NOT NULL DEFAULT 0,</span>
 <span class="s2">    multiplicity INTEGER NOT NULL DEFAULT 1,</span>
 <span class="s2">    energy_fingerprint TEXT NOT NULL,</span>
 <span class="s2">    frequency_fingerprint TEXT NOT NULL DEFAULT '',</span>
+<span class="s2">    geometry_level TEXT NOT NULL DEFAULT '',</span>
 <span class="s2">    verified INTEGER NOT NULL DEFAULT 1,</span>
 <span class="s2">    model_chemistry TEXT,</span>
 <span class="s2">    frequency_model_chemistry TEXT,</span>
@@ -546,8 +561,14 @@
 <span class="s2">    configuration TEXT,</span>
 <span class="s2">    source TEXT,</span>
 <span class="s2">    date TEXT,</span>
-<span class="s2">    UNIQUE (species, charge, multiplicity, energy_fingerprint, frequency_fingerprint)</span>
+<span class="s2">    UNIQUE (</span>
+<span class="s2">        species, charge, multiplicity, energy_fingerprint, frequency_fingerprint,</span>
+<span class="s2">        geometry_level</span>
+<span class="s2">    )</span>
 <span class="s2">);</span>
+<span class="s2">"""</span>
+
+<span class="n">_SCHEMA</span> <span class="o">=</span> <span class="n">_FRAGMENT_TABLE</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fragment"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"""</span>
 <span class="s2">CREATE INDEX IF NOT EXISTS fragment_species ON fragment (species, charge, multiplicity);</span>
 <span class="s2">CREATE TABLE IF NOT EXISTS superseded (</span>
 <span class="s2">    id INTEGER PRIMARY KEY,</span>
@@ -621,9 +642,29 @@
     <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">]</span>
 
 
+<span class="c1">#: The fragment table's key, as a WHERE clause (FragmentRecord.key's order)</span>
+<span class="n">_KEY_WHERE</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"species = ? AND charge = ? AND multiplicity = ? AND energy_fingerprint = ? "</span>
+    <span class="s2">"AND frequency_fingerprint = ? AND geometry_level = ?"</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether a store's fragment table has the geometry level (schema 5)."""</span>
+    <span class="n">columns</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA table_info(fragment)"</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="s2">"geometry_level"</span> <span class="ow">in</span> <span class="n">columns</span>
+
+
 <span class="c1">#: The order of the records :meth:`FragmentStore.get` chooses from: those with</span>
 <span class="c1">#: thermal data (H) first, then the oldest</span>
 <span class="n">_PREFER_THERMAL</span> <span class="o">=</span> <span class="s2">"ORDER BY (H IS NULL), id"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">geometry_level_of</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The geometry level of a fragment record (a dict): its own frequency</span>
+<span class="sd">    fingerprint when it has thermal data, else its ``geometry_level``,</span>
+<span class="sd">    '' if not known (a record from a store before schema 5)."""</span>
+    <span class="k">return</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"frequency_fingerprint"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"geometry_level"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
 
 
 <div class="viewcode-block" id="FragmentRecord">
@@ -640,6 +681,7 @@
             <span class="bp">self</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">],</span>
             <span class="bp">self</span><span class="p">[</span><span class="s2">"energy_fingerprint"</span><span class="p">],</span>
             <span class="bp">self</span><span class="p">[</span><span class="s2">"frequency_fingerprint"</span><span class="p">],</span>
+            <span class="n">geometry_level_of</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span>
         <span class="p">)</span>
 
 <div class="viewcode-block" id="FragmentRecord.make">
@@ -656,6 +698,7 @@
         <span class="n">T</span><span class="o">=</span><span class="mf">298.15</span><span class="p">,</span>
         <span class="n">energy_fingerprint</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">frequency_fingerprint</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">geometry_level</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">model_chemistry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">frequency_model_chemistry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">program</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -669,7 +712,12 @@
 <span class="w">        </span><span class="sd">"""Build a record. Without an energy fingerprint the record is keyed on</span>
 <span class="sd">        the model chemistry and code version and flagged unverified. The model</span>
 <span class="sd">        chemistries are stored bare, with the program in ``program``</span>
-<span class="sd">        (:func:`split_model_chemistry`)."""</span>
+<span class="sd">        (:func:`split_model_chemistry`).</span>
+
+<span class="sd">        `geometry_level` is the geometry level of a record of an energy</span>
+<span class="sd">        alone: the frequency fingerprint of the level whose geometry the energy</span>
+<span class="sd">        was computed on (None: not known). A record with thermal data is at its</span>
+<span class="sd">        own frequency level, whatever is given."""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">program</span><span class="p">:</span>
             <span class="n">_</span><span class="p">,</span> <span class="n">program</span> <span class="o">=</span> <span class="n">split_model_chemistry</span><span class="p">(</span><span class="n">model_chemistry</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">program</span><span class="p">:</span>
@@ -688,6 +736,8 @@
         <span class="k">elif</span> <span class="ow">not</span> <span class="n">frequency_fingerprint</span><span class="p">:</span>
             <span class="n">level</span> <span class="o">=</span> <span class="n">frequency_model_chemistry</span> <span class="ow">or</span> <span class="n">model_chemistry</span>
             <span class="n">frequency_fingerprint</span> <span class="o">=</span> <span class="n">_unverified</span><span class="p">(</span><span class="n">level</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="n">program</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">frequency_fingerprint</span><span class="p">:</span>
+            <span class="n">geometry_level</span> <span class="o">=</span> <span class="n">frequency_fingerprint</span>
         <span class="n">model_chemistry</span><span class="p">,</span> <span class="n">program</span> <span class="o">=</span> <span class="n">split_model_chemistry</span><span class="p">(</span><span class="n">model_chemistry</span><span class="p">,</span> <span class="n">program</span><span class="p">)</span>
         <span class="n">frequency_model_chemistry</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">split_model_chemistry</span><span class="p">(</span>
             <span class="n">frequency_model_chemistry</span><span class="p">,</span> <span class="n">program</span>
@@ -698,6 +748,7 @@
             <span class="n">multiplicity</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">multiplicity</span><span class="p">),</span>
             <span class="n">energy_fingerprint</span><span class="o">=</span><span class="n">energy_fingerprint</span><span class="p">,</span>
             <span class="n">frequency_fingerprint</span><span class="o">=</span><span class="n">frequency_fingerprint</span><span class="p">,</span>
+            <span class="n">geometry_level</span><span class="o">=</span><span class="n">geometry_level</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
             <span class="n">verified</span><span class="o">=</span><span class="n">verified</span><span class="p">,</span>
             <span class="n">model_chemistry</span><span class="o">=</span><span class="n">model_chemistry</span><span class="p">,</span>
             <span class="n">frequency_model_chemistry</span><span class="o">=</span><span class="n">frequency_model_chemistry</span> <span class="ow">or</span> <span class="n">model_chemistry</span><span class="p">,</span>
@@ -715,6 +766,128 @@
         <span class="p">)</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fragment_table_exists</span><span class="p">(</span><span class="n">db</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="s2">"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fragment'"</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+        <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">derive_geometry_levels</span><span class="p">(</span><span class="n">db</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The geometry level of every fragment row of a store from before schema 5,</span>
+<span class="sd">    from what the store itself holds.</span>
+
+<span class="sd">    A row with thermal data is at its own frequency level. A row of an energy</span>
+<span class="sd">    alone takes the frequency fingerprint of the row with thermal data from the</span>
+<span class="sd">    same job and configuration (the level the configuration's geometry was</span>
+<span class="sd">    optimized and its frequencies computed at); failing that, the frequency</span>
+<span class="sd">    fingerprint of the geometry table's rows for the geometry that the energy</span>
+<span class="sd">    table has for the same job, configuration and energy fingerprint; failing</span>
+<span class="sd">    both, or when either gives more than one level, '' (not known).</span>
+
+<span class="sd">    Returns ({fragment id: level}, {how: number of rows}).</span>
+<span class="sd">    """</span>
+    <span class="n">thermal</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">set</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">,</span> <span class="n">level</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+        <span class="s2">"SELECT job, configuration, frequency_fingerprint FROM fragment WHERE "</span>
+        <span class="s2">"frequency_fingerprint != '' AND job IS NOT NULL AND configuration IS NOT NULL"</span>
+    <span class="p">):</span>
+        <span class="n">thermal</span><span class="p">[(</span><span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">)]</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">level</span><span class="p">)</span>
+    <span class="n">by_geometry</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">set</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">,</span> <span class="n">energy</span><span class="p">,</span> <span class="n">level</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="s2">"SELECT e.job, e.configuration, e.energy_fingerprint, "</span>
+            <span class="s2">"g.frequency_fingerprint FROM energy e JOIN geometry g ON "</span>
+            <span class="s2">"g.geometry_hash = e.geometry_hash WHERE e.job IS NOT NULL AND "</span>
+            <span class="s2">"e.configuration IS NOT NULL"</span>
+        <span class="p">):</span>
+            <span class="n">by_geometry</span><span class="p">[(</span><span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">,</span> <span class="n">energy</span><span class="p">)]</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">level</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">OperationalError</span><span class="p">:</span>  <span class="c1"># a store from before the geometry tables</span>
+        <span class="k">pass</span>
+    <span class="n">levels</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"thermal data (own level)"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="s2">"energy alone: same configuration"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="s2">"energy alone: geometry table"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="s2">"energy alone: not known"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">for</span> <span class="n">row_id</span><span class="p">,</span> <span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">,</span> <span class="n">energy</span><span class="p">,</span> <span class="n">frequency</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+        <span class="s2">"SELECT id, job, configuration, energy_fingerprint, frequency_fingerprint "</span>
+        <span class="s2">"FROM fragment ORDER BY id"</span>
+    <span class="p">):</span>
+        <span class="k">if</span> <span class="n">frequency</span><span class="p">:</span>
+            <span class="n">levels</span><span class="p">[</span><span class="n">row_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">frequency</span>
+            <span class="n">counts</span><span class="p">[</span><span class="s2">"thermal data (own level)"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">continue</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">thermal</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">levels</span><span class="p">[</span><span class="n">row_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">found</span><span class="p">))</span>
+            <span class="n">counts</span><span class="p">[</span><span class="s2">"energy alone: same configuration"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">continue</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">by_geometry</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">job</span><span class="p">,</span> <span class="n">configuration</span><span class="p">,</span> <span class="n">energy</span><span class="p">),</span> <span class="nb">set</span><span class="p">())</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">levels</span><span class="p">[</span><span class="n">row_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">found</span><span class="p">))</span>
+            <span class="n">counts</span><span class="p">[</span><span class="s2">"energy alone: geometry table"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">continue</span>
+        <span class="n">levels</span><span class="p">[</span><span class="n">row_id</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="n">counts</span><span class="p">[</span><span class="s2">"energy alone: not known"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">levels</span><span class="p">,</span> <span class="n">counts</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">migrate_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Add the geometry level to the fragment table's key (schema 5).</span>
+
+<span class="sd">    Every row is kept with its id (``superseded`` and ``duplicate_log`` refer</span>
+<span class="sd">    to it) and gets its level from :func:`derive_geometry_levels`; the new key</span>
+<span class="sd">    is finer than the old one, so no two rows can collide. The table is rebuilt</span>
+<span class="sd">    in one transaction (SQLite cannot change a UNIQUE constraint in place).</span>
+
+<span class="sd">    Returns the counts of :func:`derive_geometry_levels`, or None when the</span>
+<span class="sd">    store has the geometry level already. With `dry_run` nothing is written.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_fragment_table_exists</span><span class="p">(</span><span class="n">db</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_has_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">levels</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">derive_geometry_levels</span><span class="p">(</span><span class="n">db</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">counts</span>
+    <span class="n">old</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA table_info(fragment)"</span><span class="p">)]</span>
+    <span class="n">columns</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">old</span><span class="p">)</span>
+    <span class="n">isolation</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">isolation_level</span>
+    <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+    <span class="n">db</span><span class="o">.</span><span class="n">isolation_level</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"BEGIN IMMEDIATE"</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">_FRAGMENT_TABLE</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fragment_schema5"</span><span class="p">))</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"INSERT INTO fragment_schema5 (</span><span class="si">{</span><span class="n">columns</span><span class="si">}</span><span class="s2">, geometry_level) "</span>
+            <span class="sa">f</span><span class="s2">"SELECT </span><span class="si">{</span><span class="n">columns</span><span class="si">}</span><span class="s2">, '' FROM fragment ORDER BY id"</span>
+        <span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">executemany</span><span class="p">(</span>
+            <span class="s2">"UPDATE fragment_schema5 SET geometry_level = ? WHERE id = ?"</span><span class="p">,</span>
+            <span class="p">[(</span><span class="n">level</span><span class="p">,</span> <span class="n">row_id</span><span class="p">)</span> <span class="k">for</span> <span class="n">row_id</span><span class="p">,</span> <span class="n">level</span> <span class="ow">in</span> <span class="n">levels</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">level</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="n">n_old</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM fragment"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">n_new</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM fragment_schema5"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">n_old</span> <span class="o">!=</span> <span class="n">n_new</span><span class="p">:</span>  <span class="c1"># pragma: no cover - the INSERT copies every row</span>
+            <span class="k">raise</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">DatabaseError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"copied </span><span class="si">{</span><span class="n">n_new</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">n_old</span><span class="si">}</span><span class="s2"> fragment rows"</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"DROP TABLE fragment"</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"ALTER TABLE fragment_schema5 RENAME TO fragment"</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="s2">"CREATE INDEX IF NOT EXISTS fragment_species ON fragment "</span>
+            <span class="s2">"(species, charge, multiplicity)"</span>
+        <span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA user_version = 5"</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"COMMIT"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"ROLLBACK"</span><span class="p">)</span>
+        <span class="k">raise</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">isolation_level</span> <span class="o">=</span> <span class="n">isolation</span>
+    <span class="k">return</span> <span class="n">counts</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">NewerSchemaError</span><span class="p">(</span><span class="ne">PermissionError</span><span class="p">):</span>
@@ -765,10 +938,23 @@
 <span class="sd">    layer : str</span>
 <span class="sd">        For a new file (with `create`): its layer, "local" (the default),</span>
 <span class="sd">        "official" or "contribution", recorded in its ``meta`` table.</span>
+<span class="sd">    schema_backup : bool</span>
+<span class="sd">        With `create`, copy a store from before schema 5 to</span>
+<span class="sd">        ``&lt;file&gt;.pre-schema5-&lt;date&gt;`` before giving its fragment table the</span>
+<span class="sd">        geometry level (False when the caller has made a copy).</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">immutable</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="s2">"local"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">path</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">immutable</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">layer</span><span class="o">=</span><span class="s2">"local"</span><span class="p">,</span>
+        <span class="n">schema_backup</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">path</span> <span class="o">=</span> <span class="n">fragment_store_path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_schema_backup</span> <span class="o">=</span> <span class="n">schema_backup</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_db</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_readonly</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">create</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_immutable</span> <span class="o">=</span> <span class="n">immutable</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">create</span>
@@ -814,7 +1000,29 @@
                 <span class="p">)</span>
         <span class="k">if</span> <span class="n">create</span><span class="p">:</span>
             <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA journal_mode = DELETE"</span><span class="p">)</span>
+            <span class="c1"># A store from before schema 5: an exact copy first (under the write</span>
+            <span class="c1"># lock), then the fragment table gets the geometry level in its key</span>
+            <span class="n">schema5</span> <span class="o">=</span> <span class="n">_fragment_table_exists</span><span class="p">(</span><span class="n">db</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_has_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">)</span>
+            <span class="n">backup</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">schema5</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_schema_backup</span><span class="p">:</span>
+                <span class="n">backup</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.pre-schema5-"</span>
+                    <span class="o">+</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y%m</span><span class="si">%d</span><span class="s2">-%H%M%S"</span><span class="p">)</span>
+                <span class="p">)</span>
+                <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"BEGIN IMMEDIATE"</span><span class="p">)</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">backup</span><span class="p">)</span>
+                <span class="k">finally</span><span class="p">:</span>
+                    <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
             <span class="n">db</span><span class="o">.</span><span class="n">executescript</span><span class="p">(</span><span class="n">_SCHEMA</span> <span class="o">+</span> <span class="n">GEOMETRY_SCHEMA</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">schema5</span><span class="p">:</span>
+                <span class="n">counts</span> <span class="o">=</span> <span class="n">migrate_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">)</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"The fragment store </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2"> now has the geometry level in "</span>
+                    <span class="s2">"the fragment table's key (schema 5)"</span>
+                    <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; the store before is </span><span class="si">{</span><span class="n">backup</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">backup</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+                    <span class="o">+</span> <span class="sa">f</span><span class="s2">". Geometry levels: </span><span class="si">{</span><span class="n">counts</span><span class="si">}</span><span class="s2">"</span>
+                <span class="p">)</span>
             <span class="k">if</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"PRAGMA user_version"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">SCHEMA_VERSION</span><span class="p">:</span>
                 <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="sa">f</span><span class="s2">"PRAGMA user_version = </span><span class="si">{</span><span class="n">SCHEMA_VERSION</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="c1"># A store from before the meta table is a local one</span>
@@ -961,6 +1169,7 @@
             <span class="s2">"multiplicity"</span><span class="p">,</span>
             <span class="s2">"energy_fingerprint"</span><span class="p">,</span>
             <span class="s2">"frequency_fingerprint"</span><span class="p">,</span>
+            <span class="s2">"geometry_level"</span><span class="p">,</span>
             <span class="s2">"verified"</span><span class="p">,</span>
             <span class="s2">"model_chemistry"</span><span class="p">,</span>
             <span class="s2">"frequency_model_chemistry"</span><span class="p">,</span>
@@ -977,7 +1186,8 @@
             <span class="s2">"date"</span><span class="p">,</span>
         <span class="p">]</span>
         <span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">columns</span><span class="p">]</span>
-        <span class="n">values</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verified"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="n">values</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="n">geometry_level_of</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+        <span class="n">values</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verified"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span>
         <span class="n">cursor</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"INSERT OR IGNORE INTO fragment (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">columns</span><span class="p">)</span><span class="si">}</span><span class="s2">) VALUES "</span>
             <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s1">'?'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">columns</span><span class="p">))</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
@@ -987,9 +1197,7 @@
             <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
             <span class="k">return</span> <span class="s2">"inserted"</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
-            <span class="s2">"SELECT * FROM fragment WHERE species = ? AND charge = ? AND "</span>
-            <span class="s2">"multiplicity = ? AND energy_fingerprint = ? AND frequency_fingerprint = ?"</span><span class="p">,</span>
-            <span class="n">record</span><span class="o">.</span><span class="n">key</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">FragmentRecord</span><span class="p">)</span> <span class="k">else</span> <span class="n">values</span><span class="p">[:</span><span class="mi">5</span><span class="p">],</span>
+            <span class="sa">f</span><span class="s2">"SELECT * FROM fragment WHERE </span><span class="si">{</span><span class="n">_KEY_WHERE</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">values</span><span class="p">[:</span><span class="mi">6</span><span class="p">]</span>
         <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">is_unusable</span><span class="p">(</span><span class="n">existing</span><span class="p">[</span><span class="s2">"model_chemistry"</span><span class="p">]):</span>
             <span class="c1"># A record quarantined by hand holds the key: it stays, and the</span>
@@ -1086,9 +1294,7 @@
             <span class="n">record</span><span class="p">[</span><span class="s2">"multiplicity"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"multiplicity"</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">1</span><span class="p">)</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">key</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
-            <span class="s2">"SELECT * FROM fragment WHERE species = ? AND charge = ? AND "</span>
-            <span class="s2">"multiplicity = ? AND energy_fingerprint = ? AND frequency_fingerprint = ?"</span><span class="p">,</span>
-            <span class="n">key</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"SELECT * FROM fragment WHERE </span><span class="si">{</span><span class="n">_KEY_WHERE</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">key</span>
         <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">existing</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
@@ -1129,6 +1335,7 @@
             <span class="sa">f</span><span class="s2">"UPDATE fragment SET </span><span class="si">{</span><span class="n">assignments</span><span class="si">}</span><span class="s2"> WHERE id = ?"</span><span class="p">,</span>
             <span class="n">values</span> <span class="o">+</span> <span class="p">[</span><span class="n">existing</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]],</span>
         <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clear_flags_on_supersede</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"fragment"</span><span class="p">,</span> <span class="n">existing</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">reason</span><span class="p">)</span>
         <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Superseded </span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'species'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (record </span><span class="si">{</span><span class="n">existing</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span>
@@ -1269,6 +1476,7 @@
         <span class="n">frequency_fingerprint</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">model_chemistry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">version</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">geometry_level</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""The best record for a species at a level, or None.</span>
 
@@ -1278,6 +1486,13 @@
 <span class="sd">        is no verified record, an unverified record of the same model chemistry</span>
 <span class="sd">        (either spelling, see :func:`split_model_chemistry`; and code version if</span>
 <span class="sd">        given); the caller sees ``record["verified"]`` and reports it.</span>
+
+<span class="sd">        `geometry_level` (one or several frequency fingerprints), when given,</span>
+<span class="sd">        keeps only records on a geometry of that level (see</span>
+<span class="sd">        :func:`geometry_level_of`): a record with thermal data at that frequency</span>
+<span class="sd">        level, or an energy alone computed on such a geometry. A record whose</span>
+<span class="sd">        geometry level is not known never matches it. In a store from before</span>
+<span class="sd">        schema 5 the energies alone have no known level.</span>
 
 <span class="sd">        A record with thermal data (H) comes before one with the energy alone</span>
 <span class="sd">        (stored by a run without thermal corrections, e.g. MOPAC's enthalpy of</span>
@@ -1296,6 +1511,17 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="n">where</span> <span class="o">=</span> <span class="s2">"species = ? AND charge = ? AND multiplicity = ?"</span>
             <span class="n">args</span> <span class="o">=</span> <span class="p">[</span><span class="n">species</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">charge</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">multiplicity</span><span class="p">)]</span>
+            <span class="k">if</span> <span class="n">geometry_level</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">levels</span> <span class="o">=</span> <span class="p">[</span><span class="n">lv</span> <span class="k">for</span> <span class="n">lv</span> <span class="ow">in</span> <span class="n">_as_list</span><span class="p">(</span><span class="n">geometry_level</span><span class="p">)</span> <span class="k">if</span> <span class="n">lv</span><span class="p">]</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">levels</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="n">column</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="s2">"geometry_level"</span>
+                    <span class="k">if</span> <span class="n">_has_geometry_level</span><span class="p">(</span><span class="n">db</span><span class="p">)</span>
+                    <span class="k">else</span> <span class="s2">"frequency_fingerprint"</span>
+                <span class="p">)</span>
+                <span class="n">where</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" AND </span><span class="si">{</span><span class="n">column</span><span class="si">}</span><span class="s2"> IN (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s1">'?'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">levels</span><span class="p">))</span><span class="si">}</span><span class="s2">)"</span>
+                <span class="n">args</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">levels</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">fingerprint</span> <span class="ow">in</span> <span class="n">_as_list</span><span class="p">(</span><span class="n">energy_fingerprint</span><span class="p">):</span>
                 <span class="n">sql</span> <span class="o">=</span> <span class="n">where</span> <span class="o">+</span> <span class="s2">" AND energy_fingerprint = ? AND verified = 1"</span>
                 <span class="n">args_v</span> <span class="o">=</span> <span class="n">args</span> <span class="o">+</span> <span class="p">[</span><span class="n">fingerprint</span><span class="p">]</span>
@@ -1309,7 +1535,7 @@
                     <span class="n">args_v</span><span class="p">,</span>
                 <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
                 <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"fragment"</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">row</span><span class="p">)])[</span><span class="mi">0</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">model_chemistry</span><span class="p">:</span>
                 <span class="n">sql</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"SELECT * FROM fragment WHERE </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> AND verified = 0"</span>
                 <span class="n">args_u</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">args</span><span class="p">)</span>
@@ -1324,7 +1550,7 @@
                     <span class="p">)</span>
                 <span class="p">]</span>
                 <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"fragment"</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="mi">0</span><span class="p">])])[</span><span class="mi">0</span><span class="p">]</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The fragment store </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2"> could not be read: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -1345,7 +1571,7 @@
             <span class="n">rows</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
                 <span class="s2">"SELECT * FROM fragment WHERE species = ? ORDER BY id DESC"</span><span class="p">,</span> <span class="p">(</span><span class="n">species</span><span class="p">,)</span>
             <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
-        <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"fragment"</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span></div>
 
 
 <div class="viewcode-block" id="FragmentStore.duplicates">
@@ -1881,6 +2107,19 @@
     <span class="k">return</span> <span class="n">found</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_optimized_at_level_of</span><span class="p">(</span><span class="n">properties</span><span class="p">,</span> <span class="n">energy_name</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Whether the structure was optimized, and converged, at the level of the</span>
+<span class="sd">    energy `energy_name` (``total energy#&lt;step&gt;#&lt;model&gt;``): its ``optimization</span>
+<span class="sd">    converged#&lt;step&gt;#&lt;model&gt;`` record says so."""</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">energy_name</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"#"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">step</span><span class="p">,</span> <span class="n">model</span> <span class="o">=</span> <span class="p">(</span><span class="n">glob</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span>
+    <span class="k">return</span> <span class="n">_optimized_and_converged</span><span class="p">(</span>
+        <span class="n">properties</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">CONVERGED_PROPERTY</span><span class="si">}</span><span class="s2">#</span><span class="si">{</span><span class="n">step</span><span class="si">}</span><span class="s2">#</span><span class="si">{</span><span class="n">model</span><span class="si">}</span><span class="s2">"</span>
+    <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_converged</span><span class="p">(</span><span class="n">properties</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="n">CONVERGED_PROPERTY</span> <span class="o">+</span> <span class="s2">"#*#*"</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Whether the optimization of a configuration converged: False if any</span>
 <span class="sd">    record says it did not ("no", 0 or False, see NOT_CONVERGED), True if one</span>
@@ -2050,6 +2289,56 @@
     <span class="k">if</span> <span class="n">converged</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">counts</span><span class="p">[</span><span class="s2">"no convergence record"</span><span class="p">]</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"no convergence record"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
 
+    <span class="c1"># The fragment-table rows wait until every level is read: an energy alone</span>
+    <span class="c1"># is keyed on the level of the geometry it was computed on, the frequency</span>
+    <span class="c1"># level of the configuration's thermal data</span>
+    <span class="n">fragment_rows</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">put_fragments</span><span class="p">():</span>
+        <span class="n">thermal</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"frequency_fingerprint"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">fragment_rows</span><span class="p">}</span>
+        <span class="n">thermal</span><span class="o">.</span><span class="n">discard</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">thermal</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">level</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">thermal</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># none, or several: the geometry table's level for this geometry</span>
+            <span class="n">level</span> <span class="o">=</span> <span class="s2">""</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="n">g</span><span class="p">[</span><span class="s2">"frequency_fingerprint"</span><span class="p">]</span>
+                    <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">_connect</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                        <span class="s2">"SELECT frequency_fingerprint FROM geometry WHERE "</span>
+                        <span class="s2">"geometry_hash = ?"</span><span class="p">,</span>
+                        <span class="p">(</span><span class="n">fingerprint_hash</span><span class="p">,),</span>
+                    <span class="p">)</span>
+                <span class="p">}</span>
+            <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span><span class="p">:</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">level</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">found</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">record</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">fragment_rows</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">record</span><span class="p">[</span><span class="s2">"frequency_fingerprint"</span><span class="p">]:</span>
+                <span class="c1"># No thermal data: the geometry table's or the thermal data's</span>
+                <span class="c1"># level, or, for an energy at the level the structure was</span>
+                <span class="c1"># optimized at (a run without thermal corrections), that</span>
+                <span class="c1"># energy's own fingerprint</span>
+                <span class="n">own</span> <span class="o">=</span> <span class="n">_optimized_at_level_of</span><span class="p">(</span><span class="n">configuration</span><span class="o">.</span><span class="n">properties</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+                <span class="n">record</span><span class="p">[</span><span class="s2">"geometry_level"</span><span class="p">]</span> <span class="o">=</span> <span class="n">level</span> <span class="ow">or</span> <span class="p">(</span>
+                    <span class="n">record</span><span class="p">[</span><span class="s2">"energy_fingerprint"</span><span class="p">]</span> <span class="k">if</span> <span class="n">own</span> <span class="k">else</span> <span class="s2">""</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">supersede</span><span class="p">:</span>
+                <span class="n">outcome</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">supersede</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">supersede</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
+                <span class="n">counts</span><span class="p">[</span><span class="s2">"duplicate"</span> <span class="k">if</span> <span class="n">outcome</span> <span class="o">==</span> <span class="s2">"unchanged"</span> <span class="k">else</span> <span class="n">outcome</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">outcome</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+                <span class="n">counts</span><span class="p">[</span><span class="n">outcome</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="n">note</span><span class="p">(</span><span class="s2">"fragment"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">outcome</span> <span class="o">==</span> <span class="s2">"quarantined"</span><span class="p">:</span>
+                    <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name_for</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">): the stored record is quarantined; "</span>
+                        <span class="s2">"kept it (releasing it needs a person: supersede with a "</span>
+                        <span class="s2">"reason)"</span>
+                    <span class="p">)</span>
+
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">energies</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span>
@@ -2155,20 +2444,8 @@
             <span class="n">configuration</span><span class="o">=</span><span class="n">configuration</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
             <span class="n">source</span><span class="o">=</span><span class="n">name</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="k">if</span> <span class="n">tables</span> <span class="o">==</span> <span class="s2">"geometry"</span><span class="p">:</span>
-            <span class="k">pass</span>
-        <span class="k">elif</span> <span class="n">supersede</span><span class="p">:</span>
-            <span class="n">outcome</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">supersede</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">supersede</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
-            <span class="n">counts</span><span class="p">[</span><span class="s2">"duplicate"</span> <span class="k">if</span> <span class="n">outcome</span> <span class="o">==</span> <span class="s2">"unchanged"</span> <span class="k">else</span> <span class="n">outcome</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">outcome</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
-            <span class="n">counts</span><span class="p">[</span><span class="n">outcome</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
-            <span class="n">note</span><span class="p">(</span><span class="s2">"fragment"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">outcome</span> <span class="o">==</span> <span class="s2">"quarantined"</span><span class="p">:</span>
-                <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name_for</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">): the stored record is quarantined; kept "</span>
-                    <span class="s2">"it (releasing it needs a person: supersede with a reason)"</span>
-                <span class="p">)</span>
+        <span class="k">if</span> <span class="n">tables</span> <span class="o">!=</span> <span class="s2">"geometry"</span><span class="p">:</span>
+            <span class="n">fragment_rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">record</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
 
         <span class="k">if</span> <span class="n">ZPE</span> <span class="ow">or</span> <span class="n">H</span><span class="p">:</span>
             <span class="n">symmetry</span> <span class="o">=</span> <span class="n">extra</span><span class="p">(</span><span class="s2">"symmetry number"</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"int"</span><span class="p">)</span>
@@ -2239,6 +2516,7 @@
             <span class="n">outcome</span><span class="p">,</span> <span class="n">row</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">put_energy</span><span class="p">(</span><span class="n">energy_row</span><span class="p">)</span>
         <span class="n">tally</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">)</span>
         <span class="n">note</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+    <span class="n">put_fragments</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">finish</span><span class="p">()</span></div>
 
 

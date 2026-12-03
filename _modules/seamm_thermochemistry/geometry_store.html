@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.geometry_store &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
+    <title>seamm_thermochemistry.geometry_store &#8212; SEAMM thermochemistry Plug-in 2026.12.5 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=de6ca7ee"></script>
+    <script src="../../_static/documentation_options.js?v=7a1423f7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.4" />
+  <meta name="docsearch:version" content="2026.12.5" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -480,7 +480,11 @@
 <span class="sd">overwritten, and an explicit ``supersede`` with a reason that keeps the old</span>
 <span class="sd">values in ``row_history``. A row quarantined by hand (``UNUSABLE: &lt;reason&gt;``)</span>
 <span class="sd">is never replaced by a put: the attempt is logged in ``row_history`` (kind</span>
-<span class="sd">"quarantined"), and only an explicit ``supersede`` releases it.</span>
+<span class="sd">"quarantined"), and only an explicit ``supersede`` releases it. A row can also</span>
+<span class="sd">be *flagged* by hand (:meth:`GeometryEnergyMixin.flag`, an entry in</span>
+<span class="sd">``row_history``): it keeps its values and lookups still return it, with the</span>
+<span class="sd">flags in ``record["flags"]`` (e.g. "unverified source: ..." for a row whose</span>
+<span class="sd">source configuration is gone); superseding its values clears the flags.</span>
 
 <span class="sd">Model chemistries are stored as the bare model and the program, e.g.</span>
 <span class="sd">``CMP@R2SCAN-3C`` and ``ORCA``, however they are given</span>
@@ -515,12 +519,13 @@
     <span class="s2">"quarantine_reason"</span><span class="p">,</span>
 <span class="p">]</span>
 
-<span class="c1">#: The store's schema version (``PRAGMA user_version``): 4 adds the</span>
+<span class="c1">#: The store's schema version (``PRAGMA user_version``): 5 adds the geometry</span>
+<span class="c1">#: level to the fragment table's key (``geometry_level``), 4 the</span>
 <span class="c1">#: ``writeback_log`` table (what each job added or refused), 3 the ``meta``</span>
 <span class="c1">#: table (the layer: local, official or contribution; an official store's</span>
 <span class="c1">#: version), 2 the geometry, energy and row_history tables; 0 or 1 is the</span>
 <span class="c1">#: fragment table alone.</span>
-<span class="n">SCHEMA_VERSION</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">SCHEMA_VERSION</span> <span class="o">=</span> <span class="mi">5</span>
 <span class="c1">#: Imaginary modes at or below this (cm⁻¹, magnitude) are numerical noise</span>
 <span class="n">IMAGINARY_TOLERANCE</span> <span class="o">=</span> <span class="mf">20.0</span>
 <span class="n">DUPLICATE_TOLERANCE</span> <span class="o">=</span> <span class="mf">0.1</span>  <span class="c1"># kJ/mol, as for the fragment table</span>
@@ -750,6 +755,44 @@
 <span class="w">    </span><span class="sd">"""The reason of a quarantined row: its model chemistry after "UNUSABLE:"."""</span>
     <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">model_chemistry</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span></div>
 
+
+
+<span class="c1">#: A row flagged by hand keeps its values and its key, and lookups still return</span>
+<span class="c1">#: it, with its flags (a list of texts) in ``record["flags"]`` so that the caller</span>
+<span class="c1">#: can see and report them; an unflagged record has no "flags". A flag is an</span>
+<span class="c1">#: entry in ``row_history`` (kind "flagged", the text in its reason), and</span>
+<span class="c1">#: "flag cleared" clears a row's flags, so flags need no column and work in a</span>
+<span class="c1">#: store of any schema. Code from before flags ignores them.</span>
+<span class="n">FLAGGED</span> <span class="o">=</span> <span class="s2">"flagged"</span>
+<span class="n">FLAG_CLEARED</span> <span class="o">=</span> <span class="s2">"flag cleared"</span>
+<span class="c1">#: The flag of a row whose source configuration is gone, so its provenance can</span>
+<span class="c1">#: no longer be checked</span>
+<span class="n">UNVERIFIED_SOURCE</span> <span class="o">=</span> <span class="s2">"unverified source"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">flags_of</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""{row id: [flag texts]} of the rows `ids` of `table` that are flagged now:</span>
+<span class="sd">    the "flagged" entries in ``row_history`` after the row's last "flag</span>
+<span class="sd">    cleared". A store without ``row_history`` has no flags."""</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">})</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">),</span> <span class="mi">500</span><span class="p">):</span>
+            <span class="n">part</span> <span class="o">=</span> <span class="n">ids</span><span class="p">[</span><span class="n">start</span> <span class="p">:</span> <span class="n">start</span> <span class="o">+</span> <span class="mi">500</span><span class="p">]</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="s2">"SELECT row, kind, reason FROM row_history WHERE table_name = ? "</span>
+                <span class="sa">f</span><span class="s2">"AND kind IN (?, ?) AND row IN (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s1">'?'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="p">))</span><span class="si">}</span><span class="s2">) "</span>
+                <span class="s2">"ORDER BY id"</span><span class="p">,</span>
+                <span class="p">[</span><span class="n">table</span><span class="p">,</span> <span class="n">FLAGGED</span><span class="p">,</span> <span class="n">FLAG_CLEARED</span><span class="p">]</span> <span class="o">+</span> <span class="n">part</span><span class="p">,</span>
+            <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">row</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">reason</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">FLAG_CLEARED</span><span class="p">:</span>
+                    <span class="n">out</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="k">elif</span> <span class="n">reason</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="p">[]):</span>
+                    <span class="n">out</span><span class="p">[</span><span class="n">row</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">OperationalError</span><span class="p">:</span>  <span class="c1"># a store from before row_history</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">return</span> <span class="n">out</span>
 
 
 <div class="viewcode-block" id="same_model_chemistry">
@@ -1096,6 +1139,139 @@
             <span class="p">),</span>
         <span class="p">)</span>
 
+    <span class="c1"># -- flags ------------------------------------------------------------------</span>
+
+<div class="viewcode-block" id="GeometryEnergyMixin.flag">
+<a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.fragment_store.GeometryEnergyMixin.flag">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">flag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Flag rows of `table` ("fragment", "geometry" or "energy") with `text`</span>
+<span class="sd">        (e.g. f"{UNVERIFIED_SOURCE}: ..."): their values and keys stay, and</span>
+<span class="sd">        lookups return them with the flags in ``record["flags"]``. A row already</span>
+<span class="sd">        carrying `text` is left alone. Returns the ids flagged (with `dry_run`,</span>
+<span class="sd">        that would be)."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_set_flags</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">FLAGGED</span><span class="p">,</span> <span class="n">dry_run</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="GeometryEnergyMixin.clear_flags">
+<a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.fragment_store.GeometryEnergyMixin.clear_flags">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">clear_flags</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Clear the flags of rows of `table`, with `reason` (a person's).</span>
+<span class="sd">        Returns the ids cleared (with `dry_run`, that would be)."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_set_flags</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">FLAG_CLEARED</span><span class="p">,</span> <span class="n">dry_run</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_set_flags</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">dry_run</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">table</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"fragment"</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No table '</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">' to flag rows of."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"A flag, or clearing one, needs a text."</span><span class="p">)</span>
+        <span class="n">db</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reader</span><span class="p">()</span> <span class="k">if</span> <span class="n">dry_run</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_writer</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">db</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No fragment store at </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">ids</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">r</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">),</span> <span class="mi">500</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"SELECT id FROM </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> WHERE id IN "</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s1">'?'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">[</span><span class="n">start</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">start</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">500</span><span class="p">]))</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="n">ids</span><span class="p">[</span><span class="n">start</span> <span class="p">:</span> <span class="n">start</span> <span class="o">+</span> <span class="mi">500</span><span class="p">],</span>
+            <span class="p">)</span>
+        <span class="p">}</span>
+        <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">found</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> rows </span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="n">current</span> <span class="o">=</span> <span class="n">flags_of</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ids</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">FLAGGED</span><span class="p">:</span>
+            <span class="n">todo</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span> <span class="k">if</span> <span class="n">text</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="p">[])]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">todo</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">current</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">dry_run</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">todo</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">todo</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">todo</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_history</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">current</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">),</span> <span class="kc">None</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">text</span><span class="p">)</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="o">.</span><span class="n">capitalize</span><span class="p">()</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> rows </span><span class="si">{</span><span class="n">todo</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">text</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">todo</span>
+
+<div class="viewcode-block" id="GeometryEnergyMixin.flagged">
+<a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.fragment_store.GeometryEnergyMixin.flagged">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">flagged</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The rows flagged now: [{table, row, species, flags}] by table and id."""</span>
+        <span class="n">db</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reader</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">db</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">table</span><span class="p">,)</span> <span class="k">if</span> <span class="n">table</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"fragment"</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">ids</span> <span class="o">=</span> <span class="p">[</span>
+                    <span class="n">r</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                        <span class="s2">"SELECT DISTINCT row FROM row_history WHERE table_name = ? "</span>
+                        <span class="s2">"AND kind = ?"</span><span class="p">,</span>
+                        <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">FLAGGED</span><span class="p">),</span>
+                    <span class="p">)</span>
+                <span class="p">]</span>
+            <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">OperationalError</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">row</span><span class="p">,</span> <span class="n">flags</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">flags_of</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">ids</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+                <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"energy"</span><span class="p">:</span>
+                    <span class="n">species</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                        <span class="s2">"SELECT g.species FROM energy e LEFT JOIN geometry g ON "</span>
+                        <span class="s2">"g.geometry_hash = e.geometry_hash WHERE e.id = ?"</span><span class="p">,</span>
+                        <span class="p">(</span><span class="n">row</span><span class="p">,),</span>
+                    <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">species</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"SELECT species FROM </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> WHERE id = ?"</span><span class="p">,</span> <span class="p">(</span><span class="n">row</span><span class="p">,)</span>
+                    <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">species</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the row is gone</span>
+                    <span class="k">continue</span>
+                <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="p">{</span>
+                        <span class="s2">"table"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
+                        <span class="s2">"row"</span><span class="p">:</span> <span class="n">row</span><span class="p">,</span>
+                        <span class="s2">"species"</span><span class="p">:</span> <span class="n">species</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                        <span class="s2">"flags"</span><span class="p">:</span> <span class="n">flags</span><span class="p">,</span>
+                    <span class="p">}</span>
+                <span class="p">)</span>
+        <span class="k">return</span> <span class="n">out</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_with_flags</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">records</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Put the flags of `records` (of `table`) in their ``"flags"``, warning</span>
+<span class="sd">        once per process for each flagged row. Returns `records`."""</span>
+        <span class="n">flags</span> <span class="o">=</span> <span class="n">flags_of</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+            <span class="n">mine</span> <span class="o">=</span> <span class="n">flags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">mine</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"flags"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">),</span> <span class="n">table</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">FLAGGED</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_WARNED</span><span class="p">:</span>
+                <span class="n">_WARNED</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"The fragment store's </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> row </span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2"> "</span>
+                    <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'species'</span><span class="p">,</span><span class="w"> </span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'geometry_hash'</span><span class="p">))</span><span class="si">}</span><span class="s2">) is "</span>
+                    <span class="sa">f</span><span class="s2">"flagged: </span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+                <span class="p">)</span>
+        <span class="k">return</span> <span class="n">records</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_clear_flags_on_supersede</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">reason</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""A row whose values are superseded loses its flags (the values they</span>
+<span class="sd">        were about are gone), with the reason in ``row_history``."""</span>
+        <span class="n">current</span> <span class="o">=</span> <span class="n">flags_of</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="p">[</span><span class="n">row</span><span class="p">])</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">current</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_history</span><span class="p">(</span>
+                <span class="n">db</span><span class="p">,</span>
+                <span class="n">table</span><span class="p">,</span>
+                <span class="n">row</span><span class="p">,</span>
+                <span class="n">FLAG_CLEARED</span><span class="p">,</span>
+                <span class="n">current</span><span class="p">,</span>
+                <span class="kc">None</span><span class="p">,</span>
+                <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"values superseded: </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
+
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_difference</span><span class="p">(</span><span class="n">existing</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">fields</span><span class="p">):</span>
         <span class="n">difference</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -1377,6 +1553,7 @@
             <span class="s2">"WHERE id = ?"</span><span class="p">,</span>
             <span class="p">[</span><span class="n">new</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">value_columns</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">existing</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]],</span>
         <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clear_flags_on_supersede</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">existing</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">reason</span><span class="p">)</span>
         <span class="n">db</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Superseded </span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2"> row </span><span class="si">{</span><span class="n">existing</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">return</span> <span class="s2">"superseded"</span><span class="p">,</span> <span class="n">existing</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span>
@@ -1501,7 +1678,9 @@
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The fragment store </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2"> could not be read: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="k">return</span> <span class="p">[]</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">GeometryRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span>
+            <span class="n">db</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">,</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">GeometryRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span>
+        <span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="GeometryEnergyMixin.energy">
@@ -1531,7 +1710,9 @@
                     <span class="p">(</span><span class="n">geometry_hash</span><span class="p">,</span> <span class="n">fingerprint</span><span class="p">),</span>
                 <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
                 <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="n">_decode</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">EnergyRecord</span><span class="p">)</span>
+                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">,</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">EnergyRecord</span><span class="p">)])[</span>
+                        <span class="mi">0</span>
+                    <span class="p">]</span>
             <span class="k">if</span> <span class="n">model_chemistry</span><span class="p">:</span>
                 <span class="n">rows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_unverified_rows</span><span class="p">(</span>
                     <span class="n">db</span><span class="p">,</span>
@@ -1542,7 +1723,8 @@
                     <span class="n">version</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="n">_decode</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]),</span> <span class="n">EnergyRecord</span><span class="p">)</span>
+                    <span class="n">best</span> <span class="o">=</span> <span class="n">_decode</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]),</span> <span class="n">EnergyRecord</span><span class="p">)</span>
+                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">,</span> <span class="p">[</span><span class="n">best</span><span class="p">])[</span><span class="mi">0</span><span class="p">]</span>
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">OperationalError</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
@@ -1587,7 +1769,9 @@
             <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">[]</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">GeometryRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span>
+            <span class="n">db</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">,</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">GeometryRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span>
+        <span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="GeometryEnergyMixin.energies">
@@ -1604,7 +1788,7 @@
             <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">[]</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">EnergyRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_with_flags</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"energy"</span><span class="p">,</span> <span class="p">[</span><span class="n">_decode</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">EnergyRecord</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span></div>
 
 
 <div class="viewcode-block" id="GeometryEnergyMixin.species_at">

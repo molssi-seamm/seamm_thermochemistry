@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>seamm_thermochemistry &#8212; SEAMM thermochemistry Plug-in 2026.12.4 documentation</title>
+    <title>seamm_thermochemistry &#8212; SEAMM thermochemistry Plug-in 2026.12.5 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=de6ca7ee"></script>
+    <script src="../_static/documentation_options.js?v=7a1423f7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -55,7 +55,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.4" />
+  <meta name="docsearch:version" content="2026.12.5" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -658,8 +658,11 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.all_geometries"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.all_geometries()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.clear_flags"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.clear_flags()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.energies"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.energies()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.energy"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.energy()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.flag"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.flag()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.flagged"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.flagged()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.geometries"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.geometries()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.history"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.history()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.geometry_store.GeometryEnergyMixin.log_writes"><code class="docutils literal notranslate"><span class="pre">GeometryEnergyMixin.log_writes()</span></code></a></li>
@@ -866,12 +869,14 @@
 <li class="toctree-l2"><a class="reference internal" href="seamm_thermochemistry.html#module-seamm_thermochemistry.store_tools">seamm_thermochemistry.store_tools module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.build_official"><code class="docutils literal notranslate"><span class="pre">build_official()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.export_local"><code class="docutils literal notranslate"><span class="pre">export_local()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.flag_job_rows"><code class="docutils literal notranslate"><span class="pre">flag_job_rows()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.ground_state_multiplicity"><code class="docutils literal notranslate"><span class="pre">ground_state_multiplicity()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.job_id_only"><code class="docutils literal notranslate"><span class="pre">job_id_only()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.layer_conflicts"><code class="docutils literal notranslate"><span class="pre">layer_conflicts()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.load_exclusions"><code class="docutils literal notranslate"><span class="pre">load_exclusions()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.merge_stores"><code class="docutils literal notranslate"><span class="pre">merge_stores()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.migrate_store"><code class="docutils literal notranslate"><span class="pre">migrate_store()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.rows_of_job"><code class="docutils literal notranslate"><span class="pre">rows_of_job()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="seamm_thermochemistry.html#seamm_thermochemistry.store_tools.sanity_check"><code class="docutils literal notranslate"><span class="pre">sanity_check()</span></code></a></li>
 </ul>
 </li>
