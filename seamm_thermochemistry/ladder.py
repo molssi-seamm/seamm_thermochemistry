@@ -35,7 +35,7 @@ import math
 from pathlib import Path
 
 from .atct import ATcT, AmbiguousEntry, MissingEntry, reaction_uncertainty
-from .fragment_store import FragmentStore, fragment_store_path
+from .fragment_store import FragmentStore, fragment_store_path, geometry_level_of
 
 logger = logging.getLogger(__name__)
 
@@ -227,7 +227,7 @@ def build_ladder(
     if len(store) == 0 and store.n_geometries() == 0:
         raise LadderError(f"The fragment store {store.path} is empty or missing")
 
-    def record(smiles, level):
+    def record(smiles, level, geometry_level=None):
         _, q, radicals, _ = cbh._composition(smiles)
         return store.get(
             smiles,
@@ -235,6 +235,7 @@ def build_ladder(
             multiplicity=radicals + 1,
             energy_fingerprint=level,
             model_chemistry=level,
+            geometry_level=geometry_level,
         )
 
     def split_level(smiles):
@@ -283,12 +284,31 @@ def build_ladder(
         split = split_level(smiles)
         if split is not None:
             return split
-        e = record(smiles, energy_level)
-        if e is None or e.get("E") is None:
-            return None, None, f"no energy at '{energy_level}' in the store"
-        f = e if frequency_level is None else record(smiles, frequency_level)
-        if f is None:
-            return None, None, f"no frequencies at '{frequency_level}' in the store"
+        if frequency_level is None:
+            e = f = record(smiles, energy_level)
+            if e is None or e.get("E") is None:
+                return None, None, f"no energy at '{energy_level}' in the store"
+        else:
+            # The energy must be on a geometry of the frequency level: the
+            # thermal corrections belong to that geometry
+            f = record(smiles, frequency_level)
+            if f is None:
+                return (
+                    None,
+                    None,
+                    f"no frequencies at '{frequency_level}' in the store",
+                )
+            e = record(smiles, energy_level, geometry_level=geometry_level_of(f))
+            if e is None or e.get("E") is None:
+                elsewhere = record(smiles, energy_level)
+                if elsewhere is not None and elsewhere.get("E") is not None:
+                    return (
+                        None,
+                        None,
+                        f"the energy at '{energy_level}' in the store is not on "
+                        f"the '{frequency_level}' geometry",
+                    )
+                return None, None, f"no energy at '{energy_level}' in the store"
         prov = {
             "energy": {k: e.get(k) for k in ("job", "configuration", "verified")},
         }

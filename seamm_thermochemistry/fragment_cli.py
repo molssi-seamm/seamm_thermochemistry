@@ -173,10 +173,22 @@ def main(argv=None):
         "official store.",
     )
 
-    sub.add_parser(
+    migrate = sub.add_parser(
         "migrate",
-        help="Bring the local store up to date (the meta table; model chemistries "
-        "stored bare with their program), after a dated backup.",
+        help="Bring the local store up to date (the geometry level in the "
+        "fragment table's key; the meta table; model chemistries stored bare with "
+        "their program), after a dated backup.",
+    )
+    migrate.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Say what would change, without writing or copying anything.",
+    )
+    migrate.add_argument(
+        "--key-only",
+        action="store_true",
+        help="Only the schema (the geometry level in the key, the tables): leave "
+        "the model chemistries as they are.",
     )
 
     merge = sub.add_parser(
@@ -460,17 +472,29 @@ def main(argv=None):
                     f"{d['official']}, {d['difference']:.2f} kJ/mol apart; {how}"
                 )
         elif args.command == "migrate":
-            result = T.migrate_store(args.store)
-            if result["backup"] is None:
+            result = T.migrate_store(
+                args.store, dry_run=args.dry_run, normalize_names=not args.key_only
+            )
+            old, new = result["schema"]
+            changed = ", ".join(f"{n} {t} rows" for t, n in result["changed"].items())
+            levels = result["geometry levels"]
+            levels = (
+                "; geometry levels: "
+                + ", ".join(f"{how} {n}" for how, n in levels.items())
+                if levels
+                else ""
+            )
+            if args.dry_run:
+                print(
+                    f"Dry run, nothing written: schema {old} -> {new}; names "
+                    f"normalized: {changed or 'none'}{levels}."
+                )
+            elif result["backup"] is None:
                 print("The store is up to date; nothing changed.")
             else:
-                old, new = result["schema"]
-                changed = ", ".join(
-                    f"{n} {t} rows" for t, n in result["changed"].items()
-                )
                 print(
                     f"Migrated (schema {old} -> {new}; names normalized: "
-                    f"{changed or 'none'}). Backup: {result['backup']}"
+                    f"{changed or 'none'}{levels}). Backup: {result['backup']}"
                 )
         elif args.command == "merge":
             counts = T.merge_stores(

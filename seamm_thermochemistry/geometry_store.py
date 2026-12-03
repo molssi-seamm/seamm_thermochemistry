@@ -88,12 +88,13 @@ __all__ = [
     "quarantine_reason",
 ]
 
-#: The store's schema version (``PRAGMA user_version``): 4 adds the
+#: The store's schema version (``PRAGMA user_version``): 5 adds the geometry
+#: level to the fragment table's key (``geometry_level``), 4 the
 #: ``writeback_log`` table (what each job added or refused), 3 the ``meta``
 #: table (the layer: local, official or contribution; an official store's
 #: version), 2 the geometry, energy and row_history tables; 0 or 1 is the
 #: fragment table alone.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 #: Imaginary modes at or below this (cm⁻¹, magnitude) are numerical noise
 IMAGINARY_TOLERANCE = 20.0
 DUPLICATE_TOLERANCE = 0.1  # kJ/mol, as for the fragment table

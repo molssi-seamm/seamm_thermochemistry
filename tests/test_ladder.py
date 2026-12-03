@@ -48,14 +48,21 @@ def _fill(store, h0, *, level=LEVEL, freq=None, zpe_scale=1.0, thermal=None):
                 )
             )
         else:
-            store.put(FragmentRecord.make(smiles, E=E, model_chemistry=level))
+            thermal_record = FragmentRecord.make(
+                smiles,
+                E=E + 100.0,  # a different level's energy
+                ZPE=zpe,
+                H=E + 100.0 + zpe + (thermal or {}).get(smiles, 5.0),
+                model_chemistry=freq,
+            )
+            store.put(thermal_record)
+            # the energy on the frequency level's geometry
             store.put(
                 FragmentRecord.make(
                     smiles,
-                    E=E + 100.0,  # a different level's energy
-                    ZPE=zpe,
-                    H=E + 100.0 + zpe + (thermal or {}).get(smiles, 5.0),
-                    model_chemistry=freq,
+                    E=E,
+                    model_chemistry=level,
+                    geometry_level=thermal_record["frequency_fingerprint"],
                 )
             )
 
@@ -150,6 +157,45 @@ def test_frequency_level_and_zpe_scale(tmp_path, base, tables):
     assert ladder["CC"]["H0"] == pytest.approx(h0["CC"], abs=1e-9)
     assert ladder["CC"]["H298"] is not None
     assert ladder.data["frequency_level"] == FREQ and ladder.data["zpe_scale"] == 0.9
+
+
+def test_fallback_refuses_an_energy_on_another_geometry(tmp_path, base, tables):
+    """The fragment-table fallback takes the energy and the frequencies from two
+    records only when the energy was computed on the frequency level's geometry
+    (schema 5): an energy on another level's geometry, or on one not known, is
+    refused, not combined."""
+    h0 = {s: tables.lookup(s)["dfH0_0K"] for s in ("[H][H]", "C", "CC")}
+    for other in ("orca:another-geometry", None):
+        path = tmp_path / f"{other}.db"
+        with FragmentStore(path, create=True) as store:
+            for smiles, value in h0.items():
+                store.put(
+                    FragmentRecord.make(
+                        smiles,
+                        E=value + 90.0,
+                        ZPE=10.0,
+                        H=value + 105.0,
+                        model_chemistry=FREQ,
+                    )
+                )
+                store.put(
+                    FragmentRecord.make(
+                        smiles,
+                        E=value - 10.0,
+                        model_chemistry=LEVEL,
+                        geometry_level=other,
+                    )
+                )
+        ladder = L.build_ladder(
+            ["CC"],
+            name="g",
+            energy_level=LEVEL,
+            frequency_level=FREQ,
+            atct_base=base,
+            store_path=path,
+        )
+        assert "CC" not in ladder
+        assert f"is not on the '{FREQ}' geometry" in ladder.data["missing"]["CC"]
 
 
 def test_missing_rung_is_reported(tmp_path, base, tables):

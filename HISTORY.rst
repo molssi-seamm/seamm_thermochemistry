@@ -1,6 +1,28 @@
 =======
 History
 =======
+2026.12.5 -- The geometry level in the fragment table's key (schema 5)
+    * A fragment record of an energy alone -- a single point at a higher level -- is
+      now keyed on the level of the geometry it was computed on as well. Before, single
+      points at one level on geometries of two levels (revDSD on r2SCAN-3c and on PBE0
+      geometries, say) shared a key, so the second was kept out as a duplicate. A
+      record with thermal data is at its own frequency level, as before.
+    * FragmentStore.get() takes geometry_level= to keep only records on a geometry of
+      that level; a record whose level is not known never matches it. Lookups that do
+      not give it return what they returned before.
+    * The ladder's fragment-table fallback takes the energy and the frequencies from
+      two records only when the energy was computed on the frequency level's geometry;
+      otherwise the species is reported missing, with the reason.
+    * Harvesting places a single point on the frequency level of its configuration's
+      thermal data, or on the geometry table's level for its geometry.
+    * Stores are migrated to schema 5 with every row and id kept, the level of each
+      single point found from the store itself (the thermal record of the same job
+      and configuration, or the geometry table), else left unknown (''). A writer
+      opening an older store migrates it after an exact copy,
+      <file>.pre-schema5-<date>; "seamm-thermochemistry-fragments migrate" takes
+      --dry-run and --key-only (the schema alone, model chemistries as they are).
+      Older versions read a schema 5 store but do not write it.
+
 2026.12.4 -- Bugfix: the harvest takes listed species whatever their system's name
     * harvest_job() kept only systems named CBH:<SMILES> and skipped the others
       silently, so a species the Thermochemistry step computed in place -- the

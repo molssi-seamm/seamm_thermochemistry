@@ -26,7 +26,13 @@ from pathlib import Path
 import shutil
 import sqlite3
 
-from .fragment_store import FragmentRecord, FragmentStore
+from .fragment_store import (
+    FragmentRecord,
+    FragmentStore,
+    _has_geometry_level,
+    geometry_level_of,
+    migrate_geometry_level,
+)
 from .geometry_store import (
     _ENERGY_COLUMNS,
     _GEOMETRY_COLUMNS,
@@ -62,6 +68,7 @@ KEYS = {
         "multiplicity",
         "energy_fingerprint",
         "frequency_fingerprint",
+        "geometry_level",
     ),
     "geometry": _GEOMETRY_COLUMNS[:_GEOMETRY_KEY],
     "energy": _ENERGY_COLUMNS[:2],
@@ -106,6 +113,8 @@ def _rows(store, table):
         for r in rows:
             record = FragmentRecord(dict(r))
             record["verified"] = bool(record["verified"])
+            # a store from before schema 5: the level of its thermal data
+            record["geometry_level"] = geometry_level_of(record)
             out.append(record)
         return out
     return [
@@ -117,15 +126,16 @@ def _rows(store, table):
 def _row_by_key(store, table, record):
     """The row of `table` with `record`'s key, or None."""
     columns = KEYS[table]
-    where = " AND ".join(f"{c} = ?" for c in columns)
+    values = [record.get(c) for c in columns]
+    if table == "fragment":
+        values[-1] = geometry_level_of(record)
     try:
-        row = (
-            store._connect()
-            .execute(
-                f"SELECT * FROM {table} WHERE {where}", [record[c] for c in columns]
-            )
-            .fetchone()
-        )
+        db = store._connect()
+        if table == "fragment" and not _has_geometry_level(db):
+            columns = columns[:-1]  # a store from before schema 5
+            values = values[:-1]
+        where = " AND ".join(f"{c} = ?" for c in columns)
+        row = db.execute(f"SELECT * FROM {table} WHERE {where}", values).fetchone()
     except (FileNotFoundError, sqlite3.OperationalError):
         return None
     if row is None:
@@ -186,16 +196,20 @@ def _copy_history(source, target, table, record, label):
 # -- migrate -------------------------------------------------------------------
 
 
-def migrate_store(path=None, *, backup=True):
-    """Bring a store up to date: the ``meta`` and ``writeback_log`` tables
-    (schema 4), and the model chemistries stored bare with the program filled in
-    (``ORCA:CMP@R2SCAN-3C``
-    -> ``CMP@R2SCAN-3C`` + ``ORCA``). A dated copy of the file is kept first.
-    Running it again changes nothing (and makes no copy).
+def migrate_store(path=None, *, backup=True, dry_run=False, normalize_names=True):
+    """Bring a store up to date: the geometry level in the fragment table's key
+    (schema 5, :func:`.fragment_store.migrate_geometry_level`), the ``meta`` and
+    ``writeback_log`` tables (schema 4), and the model chemistries stored bare
+    with the program filled in (``ORCA:CMP@R2SCAN-3C`` -> ``CMP@R2SCAN-3C`` +
+    ``ORCA``). A dated copy of the file is kept first. Running it again changes
+    nothing (and makes no copy). With `dry_run` nothing is written or copied:
+    the result says what would change. Without `normalize_names` the model
+    chemistries are left as they are (the schema changes alone).
 
-    Keys do not change: verified rows are keyed by fingerprints, and the keys of
-    unverified rows keep the prefixed spelling. Returns {"backup": path or None,
-    "changed": {table: n}, "schema": (old, new)}.
+    Rows keep their ids and values. Verified rows are keyed by fingerprints, the
+    keys of unverified rows keep the prefixed spelling, and the fragment rows
+    gain their geometry level. Returns {"backup": path or None, "changed":
+    {table: n}, "schema": (old, new), "geometry levels": {how: n} or None}.
     """
     store = FragmentStore(path)
     if not store.path.exists():
@@ -203,9 +217,13 @@ def migrate_store(path=None, *, backup=True):
     old_schema = store.schema_version()
     plan = {}
     for table, columns in (
-        ("fragment", ("model_chemistry", "frequency_model_chemistry")),
-        ("geometry", ("model_chemistry",)),
-        ("energy", ("model_chemistry",)),
+        ()
+        if not normalize_names
+        else (
+            ("fragment", ("model_chemistry", "frequency_model_chemistry")),
+            ("geometry", ("model_chemistry",)),
+            ("energy", ("model_chemistry",)),
+        )
     ):
         try:
             rows = (
@@ -228,9 +246,19 @@ def migrate_store(path=None, *, backup=True):
             if new:
                 plan.setdefault(table, []).append((row["id"], new))
     needs_meta = old_schema < SCHEMA_VERSION or "layer" not in store.meta()
+    levels = migrate_geometry_level(store._connect(), dry_run=True)
     store.close()
-    result = {"backup": None, "changed": {}, "schema": (old_schema, old_schema)}
-    if not plan and not needs_meta:
+    result = {
+        "backup": None,
+        "changed": {},
+        "schema": (old_schema, old_schema),
+        "geometry levels": levels,
+    }
+    if dry_run:
+        result["changed"] = {table: len(changes) for table, changes in plan.items()}
+        result["schema"] = (old_schema, SCHEMA_VERSION if needs_meta else old_schema)
+        return result
+    if not plan and not needs_meta and levels is None:
         return result
     if backup:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -238,8 +266,8 @@ def migrate_store(path=None, *, backup=True):
         shutil.copy2(store.path, copy)
         result["backup"] = copy
     with FragmentStore(
-        store.path, create=True
-    ) as writer:  # adds meta, writeback_log: schema 4
+        store.path, create=True, schema_backup=False
+    ) as writer:  # adds meta, writeback_log; the geometry level: schema 5
         db = writer._connect(create=True)
         for table, changes in plan.items():
             for row_id, new in changes:
