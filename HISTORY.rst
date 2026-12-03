@@ -14,7 +14,10 @@ History
       two records only when the energy was computed on the frequency level's geometry;
       otherwise the species is reported missing, with the reason.
     * Harvesting places a single point on the frequency level of its configuration's
-      thermal data, or on the geometry table's level for its geometry.
+      thermal data, or on the geometry table's level for its geometry; an energy
+      alone at the level its structure was optimized at (a run without thermal
+      corrections, whose "optimization converged" record says so) is on its own
+      geometry, its level its energy fingerprint.
     * Stores are migrated to schema 5 with every row and id kept, the level of each
       single point found from the store itself (the thermal record of the same job
       and configuration, or the geometry table), else left unknown (''). A writer

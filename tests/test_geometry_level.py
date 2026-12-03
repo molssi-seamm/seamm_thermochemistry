@@ -355,3 +355,45 @@ def test_harvest_places_a_single_point_on_its_geometry_level(tmp_path, store):
     # Harvesting again changes nothing
     counts = harvest_job(b, store)
     assert counts["inserted"] == 0 and counts["duplicate"] == 2
+
+
+def _single_level_job(tmp_path, job_id, converged_at):
+    """A job without thermal corrections (e.g. MOPAC, whose energy is the
+    enthalpy): CBH:CCl optimized at PM7, its energy alone, and the optimization's
+    record for the model `converged_at`."""
+    molsystem = pytest.importorskip("molsystem")
+    job_dir = tmp_path / f"job{job_id}"
+    job_dir.mkdir()
+    db = molsystem.SystemDB(filename=f"file:{job_dir / 'seamm.db'}")
+    system = db.create_system(name="CBH:CCl", make_current=True)
+    c = system.create_configuration(name="initial", make_current=True)
+    c.from_smiles("CCl")
+    p = c.properties
+    for name, kind, units, value in (
+        ("total energy#Thermochemistry#MOPAC:PM7", "float", "kJ/mol", -80.0),
+        ("settings fingerprint#Thermochemistry#MOPAC:PM7", "str", None, "mopac:pm7"),
+        (f"optimization converged#Thermochemistry#{converged_at}", "str", None, "yes"),
+    ):
+        p.add(name, kind, units=units, noerror=True)
+        p.put(name, value)
+    db.close()
+    (job_dir / "job_data.json").write_text(json.dumps({"job id": job_id}))
+    return job_dir
+
+
+def test_harvest_places_an_energy_on_its_own_optimized_geometry(tmp_path, store):
+    """An energy at the level its structure was optimized at, with no thermal
+    data, is on its own geometry (its level is its energy fingerprint); one
+    whose structure was optimized at another level stays unplaced."""
+    harvest_job(_single_level_job(tmp_path, 1, "MOPAC:PM7"), store)
+    r = store.get("CCl", energy_fingerprint="mopac:pm7")
+    assert r["geometry_level"] == "mopac:pm7"
+    assert (
+        store.get("CCl", energy_fingerprint="mopac:pm7", geometry_level="mopac:pm7")
+        == r
+    )
+    other = tmp_path / "other"
+    other.mkdir()
+    with FragmentStore(other / "fragments.db", create=True) as s2:
+        harvest_job(_single_level_job(other, 2, "ORCA:CMP@R2SCAN-3C"), s2)
+        assert s2.get("CCl", energy_fingerprint="mopac:pm7")["geometry_level"] == ""

@@ -20,7 +20,9 @@ level* (``geometry_level``): the frequency fingerprint of the level whose
 geometry the energy was computed on. A record with thermal data is at its own
 frequency level; a record of an energy alone (a single point at a higher
 level) is at the level of the geometry it was computed on, so single points on
-r2SCAN-3c and on PBE0 geometries, say, are two records, not one. '' means that
+r2SCAN-3c and on PBE0 geometries, say, are two records, not one. An energy
+alone at the level its structure was optimized at (a run without thermal
+corrections) is on its own geometry: its level is its energy fingerprint. '' means that
 the geometry level is not known (a record from before schema 5 that nothing
 else in the store places). The QC step owns the fingerprint (a hash of the
 generated input without the lines that do not affect the energy, plus program
@@ -45,6 +47,7 @@ log message, and the caller computes the species.
 
 from collections import defaultdict
 import datetime
+import glob
 import hashlib
 import json
 import logging
@@ -1620,6 +1623,19 @@ def _optimized_and_converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     return found
 
 
+def _optimized_at_level_of(properties, energy_name):
+    """Whether the structure was optimized, and converged, at the level of the
+    energy `energy_name` (``total energy#<step>#<model>``): its ``optimization
+    converged#<step>#<model>`` record says so."""
+    parts = str(energy_name).split("#", 2)
+    if len(parts) != 3:
+        return False
+    step, model = (glob.escape(part) for part in parts[1:])
+    return _optimized_and_converged(
+        properties, pattern=f"{CONVERGED_PROPERTY}#{step}#{model}"
+    )
+
+
 def _converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     """Whether the optimization of a configuration converged: False if any
     record says it did not ("no", 0 or False, see NOT_CONVERGED), True if one
@@ -1815,7 +1831,14 @@ def harvest_configuration(
                 level = next(iter(found))
         for record, name in fragment_rows:
             if not record["frequency_fingerprint"]:
-                record["geometry_level"] = level
+                # No thermal data: the geometry table's or the thermal data's
+                # level, or, for an energy at the level the structure was
+                # optimized at (a run without thermal corrections), that
+                # energy's own fingerprint
+                own = _optimized_at_level_of(configuration.properties, name)
+                record["geometry_level"] = level or (
+                    record["energy_fingerprint"] if own else ""
+                )
             if supersede:
                 outcome = store.supersede(record, supersede, force=force)
                 counts["duplicate" if outcome == "unchanged" else outcome] += 1
