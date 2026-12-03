@@ -35,7 +35,7 @@ import math
 from pathlib import Path
 
 from .atct import ATcT, AmbiguousEntry, MissingEntry, reaction_uncertainty
-from .fragment_store import FragmentStore, fragment_store_path
+from .fragment_store import FragmentStore, fragment_store_path, geometry_level_of
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,14 @@ def _lookup(tables, smiles):
         return tables.lookup(smiles, charge=q, multiplicity=radicals + 1)
     except (MissingEntry, AmbiguousEntry):
         return None
+
+
+def _add_flags(prov, energy, frequencies):
+    """Copy the store's flags of the records used (see
+    :func:`seamm_thermochemistry.geometry_store.flags_of`) into the provenance."""
+    for part, record in (("energy", energy), ("frequencies", frequencies)):
+        if record is not None and record.get("flags") and part in prov:
+            prov[part]["flags"] = list(record["flags"])
 
 
 def _own_rung(smiles, protect, max_rung=6):
@@ -227,7 +235,7 @@ def build_ladder(
     if len(store) == 0 and store.n_geometries() == 0:
         raise LadderError(f"The fragment store {store.path} is empty or missing")
 
-    def record(smiles, level):
+    def record(smiles, level, geometry_level=None):
         _, q, radicals, _ = cbh._composition(smiles)
         return store.get(
             smiles,
@@ -235,6 +243,7 @@ def build_ladder(
             multiplicity=radicals + 1,
             energy_fingerprint=level,
             model_chemistry=level,
+            geometry_level=geometry_level,
         )
 
     def split_level(smiles):
@@ -268,6 +277,7 @@ def build_ladder(
                 k: g.get(k) for k in ("job", "configuration", "verified", "conformer")
             },
         }
+        _add_flags(prov, e or g, g)
         H0 = H298 = None
         if best["ZPE"] is not None:
             H0 = best["E"] + zpe_scale * best["ZPE"]
@@ -283,12 +293,31 @@ def build_ladder(
         split = split_level(smiles)
         if split is not None:
             return split
-        e = record(smiles, energy_level)
-        if e is None or e.get("E") is None:
-            return None, None, f"no energy at '{energy_level}' in the store"
-        f = e if frequency_level is None else record(smiles, frequency_level)
-        if f is None:
-            return None, None, f"no frequencies at '{frequency_level}' in the store"
+        if frequency_level is None:
+            e = f = record(smiles, energy_level)
+            if e is None or e.get("E") is None:
+                return None, None, f"no energy at '{energy_level}' in the store"
+        else:
+            # The energy must be on a geometry of the frequency level: the
+            # thermal corrections belong to that geometry
+            f = record(smiles, frequency_level)
+            if f is None:
+                return (
+                    None,
+                    None,
+                    f"no frequencies at '{frequency_level}' in the store",
+                )
+            e = record(smiles, energy_level, geometry_level=geometry_level_of(f))
+            if e is None or e.get("E") is None:
+                elsewhere = record(smiles, energy_level)
+                if elsewhere is not None and elsewhere.get("E") is not None:
+                    return (
+                        None,
+                        None,
+                        f"the energy at '{energy_level}' in the store is not on "
+                        f"the '{frequency_level}' geometry",
+                    )
+                return None, None, f"no energy at '{energy_level}' in the store"
         prov = {
             "energy": {k: e.get(k) for k in ("job", "configuration", "verified")},
         }
@@ -296,6 +325,7 @@ def build_ladder(
             prov["frequencies"] = {
                 k: f.get(k) for k in ("job", "configuration", "verified")
             }
+        _add_flags(prov, e, f)
         H0 = H298 = None
         if f.get("ZPE") is not None:
             H0 = e["E"] + zpe_scale * f["ZPE"]
@@ -435,6 +465,15 @@ def build_ladder(
         for s, v in values.items()
         if v["rung"] > 0 and not v["provenance"].get("energy", {}).get("verified", True)
     )
+    flagged = sorted(
+        s
+        for s, v in values.items()
+        if v["rung"] > 0
+        and any(
+            isinstance(part, dict) and part.get("flags")
+            for part in v["provenance"].values()
+        )
+    )
     data = {
         "name": name,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -448,6 +487,7 @@ def build_ladder(
         "species": values,
         "missing": missing,
         "unverified": unverified,
+        "flagged": flagged,
         "method_uncertainty": method,
     }
     return Ladder(data)

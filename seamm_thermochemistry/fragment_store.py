@@ -13,11 +13,20 @@ writer, ``seamm-thermochemistry-fragments harvest <job>`` on the host,
 promotes them with insert-or-ignore and full provenance.
 
 A record is keyed by the species identity (canonical SMILES, charge and spin
-multiplicity) and two opaque *fingerprints*: the one of the calculation that
-gave the energy and the one of the calculation that gave the frequencies
-(ZPE and thermal enthalpy), which can be at different levels. The QC step
-owns the fingerprint (a hash of the generated input without the lines that do
-not affect the energy, plus program and version); this module never
+multiplicity), two opaque *fingerprints* -- the one of the calculation that
+gave the energy and the one of the calculation that gave the frequencies (ZPE
+and thermal enthalpy), which can be at different levels -- and the *geometry
+level* (``geometry_level``): the frequency fingerprint of the level whose
+geometry the energy was computed on. A record with thermal data is at its own
+frequency level; a record of an energy alone (a single point at a higher
+level) is at the level of the geometry it was computed on, so single points on
+r2SCAN-3c and on PBE0 geometries, say, are two records, not one. An energy
+alone at the level its structure was optimized at (a run without thermal
+corrections) is on its own geometry: its level is its energy fingerprint. '' means that
+the geometry level is not known (a record from before schema 5 that nothing
+else in the store places). The QC step owns the fingerprint (a hash of the
+generated input without the lines that do not affect the energy, plus program
+and version); this module never
 interprets it. The model chemistry string is kept for people to read. A
 record without a fingerprint is keyed on the model chemistry and code
 version instead and flagged *unverified*: it is used only when nothing
@@ -36,11 +45,14 @@ Reads are best effort: a missing, locked or corrupt store gives None and a
 log message, and the caller computes the species.
 """
 
+from collections import defaultdict
 import datetime
+import glob
 import hashlib
 import json
 import logging
 from pathlib import Path
+import shutil
 import sqlite3
 
 from .geometry_store import (  # noqa: F401 (AS_GIVEN* re-exported)
@@ -97,14 +109,17 @@ _TO_KJ = {
     "": 1.0,
 }
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS fragment (
+#: The fragment table, with its name as a placeholder (the schema 5 migration
+#: builds the new table under another name)
+_FRAGMENT_TABLE = """
+CREATE TABLE IF NOT EXISTS {name} (
     id INTEGER PRIMARY KEY,
     species TEXT NOT NULL,
     charge INTEGER NOT NULL DEFAULT 0,
     multiplicity INTEGER NOT NULL DEFAULT 1,
     energy_fingerprint TEXT NOT NULL,
     frequency_fingerprint TEXT NOT NULL DEFAULT '',
+    geometry_level TEXT NOT NULL DEFAULT '',
     verified INTEGER NOT NULL DEFAULT 1,
     model_chemistry TEXT,
     frequency_model_chemistry TEXT,
@@ -119,8 +134,14 @@ CREATE TABLE IF NOT EXISTS fragment (
     configuration TEXT,
     source TEXT,
     date TEXT,
-    UNIQUE (species, charge, multiplicity, energy_fingerprint, frequency_fingerprint)
+    UNIQUE (
+        species, charge, multiplicity, energy_fingerprint, frequency_fingerprint,
+        geometry_level
+    )
 );
+"""
+
+_SCHEMA = _FRAGMENT_TABLE.format(name="fragment") + """
 CREATE INDEX IF NOT EXISTS fragment_species ON fragment (species, charge, multiplicity);
 CREATE TABLE IF NOT EXISTS superseded (
     id INTEGER PRIMARY KEY,
@@ -188,9 +209,29 @@ def geometry_hash(symbols, coordinates, digits=4):
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+#: The fragment table's key, as a WHERE clause (FragmentRecord.key's order)
+_KEY_WHERE = (
+    "species = ? AND charge = ? AND multiplicity = ? AND energy_fingerprint = ? "
+    "AND frequency_fingerprint = ? AND geometry_level = ?"
+)
+
+
+def _has_geometry_level(db):
+    """Whether a store's fragment table has the geometry level (schema 5)."""
+    columns = [r[1] for r in db.execute("PRAGMA table_info(fragment)")]
+    return "geometry_level" in columns
+
+
 #: The order of the records :meth:`FragmentStore.get` chooses from: those with
 #: thermal data (H) first, then the oldest
 _PREFER_THERMAL = "ORDER BY (H IS NULL), id"
+
+
+def geometry_level_of(record):
+    """The geometry level of a fragment record (a dict): its own frequency
+    fingerprint when it has thermal data, else its ``geometry_level``,
+    '' if not known (a record from a store before schema 5)."""
+    return record.get("frequency_fingerprint") or record.get("geometry_level") or ""
 
 
 class FragmentRecord(dict):
@@ -205,6 +246,7 @@ class FragmentRecord(dict):
             self["multiplicity"],
             self["energy_fingerprint"],
             self["frequency_fingerprint"],
+            geometry_level_of(self),
         )
 
     @staticmethod
@@ -219,6 +261,7 @@ class FragmentRecord(dict):
         T=298.15,
         energy_fingerprint=None,
         frequency_fingerprint=None,
+        geometry_level=None,
         model_chemistry=None,
         frequency_model_chemistry=None,
         program=None,
@@ -232,7 +275,12 @@ class FragmentRecord(dict):
         """Build a record. Without an energy fingerprint the record is keyed on
         the model chemistry and code version and flagged unverified. The model
         chemistries are stored bare, with the program in ``program``
-        (:func:`split_model_chemistry`)."""
+        (:func:`split_model_chemistry`).
+
+        `geometry_level` is the geometry level of a record of an energy
+        alone: the frequency fingerprint of the level whose geometry the energy
+        was computed on (None: not known). A record with thermal data is at its
+        own frequency level, whatever is given."""
         if not program:
             _, program = split_model_chemistry(model_chemistry)
         if not program:
@@ -251,6 +299,8 @@ class FragmentRecord(dict):
         elif not frequency_fingerprint:
             level = frequency_model_chemistry or model_chemistry
             frequency_fingerprint = _unverified(level, version, program)
+        if frequency_fingerprint:
+            geometry_level = frequency_fingerprint
         model_chemistry, program = split_model_chemistry(model_chemistry, program)
         frequency_model_chemistry, _ = split_model_chemistry(
             frequency_model_chemistry, program
@@ -261,6 +311,7 @@ class FragmentRecord(dict):
             multiplicity=int(multiplicity),
             energy_fingerprint=energy_fingerprint,
             frequency_fingerprint=frequency_fingerprint,
+            geometry_level=geometry_level or "",
             verified=verified,
             model_chemistry=model_chemistry,
             frequency_model_chemistry=frequency_model_chemistry or model_chemistry,
@@ -276,6 +327,128 @@ class FragmentRecord(dict):
             source=source,
             date=date or datetime.datetime.now().isoformat(timespec="seconds"),
         )
+
+
+def _fragment_table_exists(db):
+    return (
+        db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fragment'"
+        ).fetchone()
+        is not None
+    )
+
+
+def derive_geometry_levels(db):
+    """The geometry level of every fragment row of a store from before schema 5,
+    from what the store itself holds.
+
+    A row with thermal data is at its own frequency level. A row of an energy
+    alone takes the frequency fingerprint of the row with thermal data from the
+    same job and configuration (the level the configuration's geometry was
+    optimized and its frequencies computed at); failing that, the frequency
+    fingerprint of the geometry table's rows for the geometry that the energy
+    table has for the same job, configuration and energy fingerprint; failing
+    both, or when either gives more than one level, '' (not known).
+
+    Returns ({fragment id: level}, {how: number of rows}).
+    """
+    thermal = defaultdict(set)
+    for job, configuration, level in db.execute(
+        "SELECT job, configuration, frequency_fingerprint FROM fragment WHERE "
+        "frequency_fingerprint != '' AND job IS NOT NULL AND configuration IS NOT NULL"
+    ):
+        thermal[(job, configuration)].add(level)
+    by_geometry = defaultdict(set)
+    try:
+        for job, configuration, energy, level in db.execute(
+            "SELECT e.job, e.configuration, e.energy_fingerprint, "
+            "g.frequency_fingerprint FROM energy e JOIN geometry g ON "
+            "g.geometry_hash = e.geometry_hash WHERE e.job IS NOT NULL AND "
+            "e.configuration IS NOT NULL"
+        ):
+            by_geometry[(job, configuration, energy)].add(level)
+    except sqlite3.OperationalError:  # a store from before the geometry tables
+        pass
+    levels = {}
+    counts = {
+        "thermal data (own level)": 0,
+        "energy alone: same configuration": 0,
+        "energy alone: geometry table": 0,
+        "energy alone: not known": 0,
+    }
+    for row_id, job, configuration, energy, frequency in db.execute(
+        "SELECT id, job, configuration, energy_fingerprint, frequency_fingerprint "
+        "FROM fragment ORDER BY id"
+    ):
+        if frequency:
+            levels[row_id] = frequency
+            counts["thermal data (own level)"] += 1
+            continue
+        found = thermal.get((job, configuration), set())
+        if len(found) == 1:
+            levels[row_id] = next(iter(found))
+            counts["energy alone: same configuration"] += 1
+            continue
+        found = by_geometry.get((job, configuration, energy), set())
+        if len(found) == 1:
+            levels[row_id] = next(iter(found))
+            counts["energy alone: geometry table"] += 1
+            continue
+        levels[row_id] = ""
+        counts["energy alone: not known"] += 1
+    return levels, counts
+
+
+def migrate_geometry_level(db, dry_run=False):
+    """Add the geometry level to the fragment table's key (schema 5).
+
+    Every row is kept with its id (``superseded`` and ``duplicate_log`` refer
+    to it) and gets its level from :func:`derive_geometry_levels`; the new key
+    is finer than the old one, so no two rows can collide. The table is rebuilt
+    in one transaction (SQLite cannot change a UNIQUE constraint in place).
+
+    Returns the counts of :func:`derive_geometry_levels`, or None when the
+    store has the geometry level already. With `dry_run` nothing is written.
+    """
+    if not _fragment_table_exists(db) or _has_geometry_level(db):
+        return None
+    levels, counts = derive_geometry_levels(db)
+    if dry_run:
+        return counts
+    old = [r[1] for r in db.execute("PRAGMA table_info(fragment)")]
+    columns = ", ".join(old)
+    isolation = db.isolation_level
+    db.commit()
+    db.isolation_level = None
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(_FRAGMENT_TABLE.format(name="fragment_schema5"))
+        db.execute(
+            f"INSERT INTO fragment_schema5 ({columns}, geometry_level) "
+            f"SELECT {columns}, '' FROM fragment ORDER BY id"
+        )
+        db.executemany(
+            "UPDATE fragment_schema5 SET geometry_level = ? WHERE id = ?",
+            [(level, row_id) for row_id, level in levels.items() if level],
+        )
+        n_old = db.execute("SELECT COUNT(*) FROM fragment").fetchone()[0]
+        n_new = db.execute("SELECT COUNT(*) FROM fragment_schema5").fetchone()[0]
+        if n_old != n_new:  # pragma: no cover - the INSERT copies every row
+            raise sqlite3.DatabaseError(f"copied {n_new} of {n_old} fragment rows")
+        db.execute("DROP TABLE fragment")
+        db.execute("ALTER TABLE fragment_schema5 RENAME TO fragment")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS fragment_species ON fragment "
+            "(species, charge, multiplicity)"
+        )
+        db.execute("PRAGMA user_version = 5")
+        db.execute("COMMIT")
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    finally:
+        db.isolation_level = isolation
+    return counts
 
 
 class NewerSchemaError(PermissionError):
@@ -324,10 +497,23 @@ class FragmentStore(GeometryEnergyMixin):
     layer : str
         For a new file (with `create`): its layer, "local" (the default),
         "official" or "contribution", recorded in its ``meta`` table.
+    schema_backup : bool
+        With `create`, copy a store from before schema 5 to
+        ``<file>.pre-schema5-<date>`` before giving its fragment table the
+        geometry level (False when the caller has made a copy).
     """
 
-    def __init__(self, path=None, *, create=False, immutable=False, layer="local"):
+    def __init__(
+        self,
+        path=None,
+        *,
+        create=False,
+        immutable=False,
+        layer="local",
+        schema_backup=True,
+    ):
         self.path = fragment_store_path(path)
+        self._schema_backup = schema_backup
         self._db = None
         self._readonly = not create
         self._immutable = immutable and not create
@@ -373,7 +559,29 @@ class FragmentStore(GeometryEnergyMixin):
                 )
         if create:
             db.execute("PRAGMA journal_mode = DELETE")
+            # A store from before schema 5: an exact copy first (under the write
+            # lock), then the fragment table gets the geometry level in its key
+            schema5 = _fragment_table_exists(db) and not _has_geometry_level(db)
+            backup = None
+            if schema5 and self._schema_backup:
+                backup = self.path.with_name(
+                    f"{self.path.name}.pre-schema5-"
+                    + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+                )
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    shutil.copy2(self.path, backup)
+                finally:
+                    db.commit()
             db.executescript(_SCHEMA + GEOMETRY_SCHEMA)
+            if schema5:
+                counts = migrate_geometry_level(db)
+                logger.warning(
+                    f"The fragment store {self.path} now has the geometry level in "
+                    "the fragment table's key (schema 5)"
+                    + (f"; the store before is {backup}" if backup else "")
+                    + f". Geometry levels: {counts}"
+                )
             if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             # A store from before the meta table is a local one
@@ -506,6 +714,7 @@ class FragmentStore(GeometryEnergyMixin):
             "multiplicity",
             "energy_fingerprint",
             "frequency_fingerprint",
+            "geometry_level",
             "verified",
             "model_chemistry",
             "frequency_model_chemistry",
@@ -522,7 +731,8 @@ class FragmentStore(GeometryEnergyMixin):
             "date",
         ]
         values = [record.get(c) for c in columns]
-        values[5] = 1 if record.get("verified", True) else 0
+        values[5] = geometry_level_of(record)
+        values[6] = 1 if record.get("verified", True) else 0
         cursor = db.execute(
             f"INSERT OR IGNORE INTO fragment ({', '.join(columns)}) VALUES "
             f"({', '.join('?' * len(columns))})",
@@ -532,9 +742,7 @@ class FragmentStore(GeometryEnergyMixin):
             db.commit()
             return "inserted"
         existing = db.execute(
-            "SELECT * FROM fragment WHERE species = ? AND charge = ? AND "
-            "multiplicity = ? AND energy_fingerprint = ? AND frequency_fingerprint = ?",
-            record.key if isinstance(record, FragmentRecord) else values[:5],
+            f"SELECT * FROM fragment WHERE {_KEY_WHERE}", values[:6]
         ).fetchone()
         if is_unusable(existing["model_chemistry"]):
             # A record quarantined by hand holds the key: it stays, and the
@@ -628,9 +836,7 @@ class FragmentStore(GeometryEnergyMixin):
             record["multiplicity"] = int(record.get("multiplicity") or 1)
         key = record.key
         existing = db.execute(
-            "SELECT * FROM fragment WHERE species = ? AND charge = ? AND "
-            "multiplicity = ? AND energy_fingerprint = ? AND frequency_fingerprint = ?",
-            key,
+            f"SELECT * FROM fragment WHERE {_KEY_WHERE}", key
         ).fetchone()
         if existing is None:
             return self.put(record)
@@ -671,6 +877,7 @@ class FragmentStore(GeometryEnergyMixin):
             f"UPDATE fragment SET {assignments} WHERE id = ?",
             values + [existing["id"]],
         )
+        self._clear_flags_on_supersede(db, "fragment", existing["id"], reason)
         db.commit()
         logger.info(
             f"Superseded {record['species']} (record {existing['id']}): {reason}"
@@ -799,6 +1006,7 @@ class FragmentStore(GeometryEnergyMixin):
         frequency_fingerprint=None,
         model_chemistry=None,
         version=None,
+        geometry_level=None,
     ):
         """The best record for a species at a level, or None.
 
@@ -808,6 +1016,13 @@ class FragmentStore(GeometryEnergyMixin):
         is no verified record, an unverified record of the same model chemistry
         (either spelling, see :func:`split_model_chemistry`; and code version if
         given); the caller sees ``record["verified"]`` and reports it.
+
+        `geometry_level` (one or several frequency fingerprints), when given,
+        keeps only records on a geometry of that level (see
+        :func:`geometry_level_of`): a record with thermal data at that frequency
+        level, or an energy alone computed on such a geometry. A record whose
+        geometry level is not known never matches it. In a store from before
+        schema 5 the energies alone have no known level.
 
         A record with thermal data (H) comes before one with the energy alone
         (stored by a run without thermal corrections, e.g. MOPAC's enthalpy of
@@ -826,6 +1041,17 @@ class FragmentStore(GeometryEnergyMixin):
         try:
             where = "species = ? AND charge = ? AND multiplicity = ?"
             args = [species, int(charge), int(multiplicity)]
+            if geometry_level is not None:
+                levels = [lv for lv in _as_list(geometry_level) if lv]
+                if not levels:
+                    return None
+                column = (
+                    "geometry_level"
+                    if _has_geometry_level(db)
+                    else "frequency_fingerprint"
+                )
+                where += f" AND {column} IN ({', '.join('?' * len(levels))})"
+                args.extend(levels)
             for fingerprint in _as_list(energy_fingerprint):
                 sql = where + " AND energy_fingerprint = ? AND verified = 1"
                 args_v = args + [fingerprint]
@@ -839,7 +1065,7 @@ class FragmentStore(GeometryEnergyMixin):
                     args_v,
                 ).fetchone()
                 if row is not None:
-                    return self._record(row)
+                    return self._with_flags(db, "fragment", [self._record(row)])[0]
             if model_chemistry:
                 sql = f"SELECT * FROM fragment WHERE {where} AND verified = 0"
                 args_u = list(args)
@@ -854,7 +1080,7 @@ class FragmentStore(GeometryEnergyMixin):
                     )
                 ]
                 if rows:
-                    return self._record(rows[0])
+                    return self._with_flags(db, "fragment", [self._record(rows[0])])[0]
             return None
         except sqlite3.Error as e:
             logger.warning(f"The fragment store {self.path} could not be read: {e}")
@@ -872,7 +1098,7 @@ class FragmentStore(GeometryEnergyMixin):
             rows = db.execute(
                 "SELECT * FROM fragment WHERE species = ? ORDER BY id DESC", (species,)
             ).fetchall()
-        return [self._record(r) for r in rows]
+        return self._with_flags(db, "fragment", [self._record(r) for r in rows])
 
     def duplicates(self):
         """The duplicate log, with the stored record's species and level."""
@@ -1397,6 +1623,19 @@ def _optimized_and_converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     return found
 
 
+def _optimized_at_level_of(properties, energy_name):
+    """Whether the structure was optimized, and converged, at the level of the
+    energy `energy_name` (``total energy#<step>#<model>``): its ``optimization
+    converged#<step>#<model>`` record says so."""
+    parts = str(energy_name).split("#", 2)
+    if len(parts) != 3:
+        return False
+    step, model = (glob.escape(part) for part in parts[1:])
+    return _optimized_and_converged(
+        properties, pattern=f"{CONVERGED_PROPERTY}#{step}#{model}"
+    )
+
+
 def _converged(properties, pattern=CONVERGED_PROPERTY + "#*#*"):
     """Whether the optimization of a configuration converged: False if any
     record says it did not ("no", 0 or False, see NOT_CONVERGED), True if one
@@ -1564,6 +1803,56 @@ def harvest_configuration(
     if converged is None:
         counts["no convergence record"] = counts.get("no convergence record", 0) + 1
 
+    # The fragment-table rows wait until every level is read: an energy alone
+    # is keyed on the level of the geometry it was computed on, the frequency
+    # level of the configuration's thermal data
+    fragment_rows = []
+
+    def put_fragments():
+        thermal = {r["frequency_fingerprint"] for r, _ in fragment_rows}
+        thermal.discard("")
+        if len(thermal) == 1:
+            level = next(iter(thermal))
+        else:
+            # none, or several: the geometry table's level for this geometry
+            level = ""
+            try:
+                found = {
+                    g["frequency_fingerprint"]
+                    for g in store._connect(create=True).execute(
+                        "SELECT frequency_fingerprint FROM geometry WHERE "
+                        "geometry_hash = ?",
+                        (fingerprint_hash,),
+                    )
+                }
+            except sqlite3.Error:
+                found = set()
+            if len(found) == 1:
+                level = next(iter(found))
+        for record, name in fragment_rows:
+            if not record["frequency_fingerprint"]:
+                # No thermal data: the geometry table's or the thermal data's
+                # level, or, for an energy at the level the structure was
+                # optimized at (a run without thermal corrections), that
+                # energy's own fingerprint
+                own = _optimized_at_level_of(configuration.properties, name)
+                record["geometry_level"] = level or (
+                    record["energy_fingerprint"] if own else ""
+                )
+            if supersede:
+                outcome = store.supersede(record, supersede, force=force)
+                counts["duplicate" if outcome == "unchanged" else outcome] += 1
+            else:
+                outcome = store.put(record)
+                counts[outcome] += 1
+                note("fragment", outcome, reason=name)
+                if outcome == "quarantined":
+                    counts["skipped"].append(
+                        f"{name_for} ({name}): the stored record is quarantined; "
+                        "kept it (releasing it needs a person: supersede with a "
+                        "reason)"
+                    )
+
     for name, value in energies.items():
         if isinstance(value, dict):
             value = value["value"]
@@ -1669,20 +1958,8 @@ def harvest_configuration(
             configuration=configuration.id,
             source=name,
         )
-        if tables == "geometry":
-            pass
-        elif supersede:
-            outcome = store.supersede(record, supersede, force=force)
-            counts["duplicate" if outcome == "unchanged" else outcome] += 1
-        else:
-            outcome = store.put(record)
-            counts[outcome] += 1
-            note("fragment", outcome, reason=name)
-            if outcome == "quarantined":
-                counts["skipped"].append(
-                    f"{name_for} ({name}): the stored record is quarantined; kept "
-                    "it (releasing it needs a person: supersede with a reason)"
-                )
+        if tables != "geometry":
+            fragment_rows.append((record, name))
 
         if ZPE or H:
             symmetry = extra("symmetry number", kind="int")
@@ -1753,6 +2030,7 @@ def harvest_configuration(
             outcome, row = store.put_energy(energy_row)
         tally("energy", outcome)
         note("energy", outcome, row, name)
+    put_fragments()
     return finish()
 
 
