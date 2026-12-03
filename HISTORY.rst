@@ -22,6 +22,16 @@ History
       <file>.pre-schema5-<date>; "seamm-thermochemistry-fragments migrate" takes
       --dry-run and --key-only (the schema alone, model chemistries as they are).
       Older versions read a schema 5 store but do not write it.
+    * Rows can be flagged by hand, e.g. "unverified source: ..." for rows whose source
+      configuration is gone: "seamm-thermochemistry-fragments flag --job JOB
+      --configuration C ... --text TEXT" (or --table and --id; --clear REASON clears
+      them; --dry-run), and "flagged" lists them. A flag is an entry in row_history,
+      so it needs no schema change: the values and keys stay, and every lookup still
+      returns the rows, with the flags in record["flags"] and a warning; the ladder
+      copies them into the provenance and lists the flagged species. Superseding a
+      flagged row's values clears its flags, merges carry them for the rows they
+      insert, and an official build leaves flagged rows out and lists them in its
+      report.
 
 2026.12.4 -- Bugfix: the harvest takes listed species whatever their system's name
     * harvest_job() kept only systems named CBH:<SMILES> and skipped the others

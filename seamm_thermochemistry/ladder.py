@@ -70,6 +70,14 @@ def _lookup(tables, smiles):
         return None
 
 
+def _add_flags(prov, energy, frequencies):
+    """Copy the store's flags of the records used (see
+    :func:`seamm_thermochemistry.geometry_store.flags_of`) into the provenance."""
+    for part, record in (("energy", energy), ("frequencies", frequencies)):
+        if record is not None and record.get("flags") and part in prov:
+            prov[part]["flags"] = list(record["flags"])
+
+
 def _own_rung(smiles, protect, max_rung=6):
     """The rung at which the species is its own fragment (its CBH-n reaction
     is trivial), and the reaction of the highest available rung below it.
@@ -269,6 +277,7 @@ def build_ladder(
                 k: g.get(k) for k in ("job", "configuration", "verified", "conformer")
             },
         }
+        _add_flags(prov, e or g, g)
         H0 = H298 = None
         if best["ZPE"] is not None:
             H0 = best["E"] + zpe_scale * best["ZPE"]
@@ -316,6 +325,7 @@ def build_ladder(
             prov["frequencies"] = {
                 k: f.get(k) for k in ("job", "configuration", "verified")
             }
+        _add_flags(prov, e, f)
         H0 = H298 = None
         if f.get("ZPE") is not None:
             H0 = e["E"] + zpe_scale * f["ZPE"]
@@ -455,6 +465,15 @@ def build_ladder(
         for s, v in values.items()
         if v["rung"] > 0 and not v["provenance"].get("energy", {}).get("verified", True)
     )
+    flagged = sorted(
+        s
+        for s, v in values.items()
+        if v["rung"] > 0
+        and any(
+            isinstance(part, dict) and part.get("flags")
+            for part in v["provenance"].values()
+        )
+    )
     data = {
         "name": name,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -468,6 +487,7 @@ def build_ladder(
         "species": values,
         "missing": missing,
         "unverified": unverified,
+        "flagged": flagged,
         "method_uncertainty": method,
     }
     return Ladder(data)

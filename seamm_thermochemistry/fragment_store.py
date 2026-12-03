@@ -874,6 +874,7 @@ class FragmentStore(GeometryEnergyMixin):
             f"UPDATE fragment SET {assignments} WHERE id = ?",
             values + [existing["id"]],
         )
+        self._clear_flags_on_supersede(db, "fragment", existing["id"], reason)
         db.commit()
         logger.info(
             f"Superseded {record['species']} (record {existing['id']}): {reason}"
@@ -1061,7 +1062,7 @@ class FragmentStore(GeometryEnergyMixin):
                     args_v,
                 ).fetchone()
                 if row is not None:
-                    return self._record(row)
+                    return self._with_flags(db, "fragment", [self._record(row)])[0]
             if model_chemistry:
                 sql = f"SELECT * FROM fragment WHERE {where} AND verified = 0"
                 args_u = list(args)
@@ -1076,7 +1077,7 @@ class FragmentStore(GeometryEnergyMixin):
                     )
                 ]
                 if rows:
-                    return self._record(rows[0])
+                    return self._with_flags(db, "fragment", [self._record(rows[0])])[0]
             return None
         except sqlite3.Error as e:
             logger.warning(f"The fragment store {self.path} could not be read: {e}")
@@ -1094,7 +1095,7 @@ class FragmentStore(GeometryEnergyMixin):
             rows = db.execute(
                 "SELECT * FROM fragment WHERE species = ? ORDER BY id DESC", (species,)
             ).fetchall()
-        return [self._record(r) for r in rows]
+        return self._with_flags(db, "fragment", [self._record(r) for r in rows])
 
     def duplicates(self):
         """The duplicate log, with the stored record's species and level."""

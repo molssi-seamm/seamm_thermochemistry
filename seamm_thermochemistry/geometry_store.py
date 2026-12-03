@@ -53,7 +53,11 @@ duplicate (by more than 0.1 kJ/mol) logged in ``row_history`` and never
 overwritten, and an explicit ``supersede`` with a reason that keeps the old
 values in ``row_history``. A row quarantined by hand (``UNUSABLE: <reason>``)
 is never replaced by a put: the attempt is logged in ``row_history`` (kind
-"quarantined"), and only an explicit ``supersede`` releases it.
+"quarantined"), and only an explicit ``supersede`` releases it. A row can also
+be *flagged* by hand (:meth:`GeometryEnergyMixin.flag`, an entry in
+``row_history``): it keeps its values and lookups still return it, with the
+flags in ``record["flags"]`` (e.g. "unverified source: ..." for a row whose
+source configuration is gone); superseding its values clears the flags.
 
 Model chemistries are stored as the bare model and the program, e.g.
 ``CMP@R2SCAN-3C`` and ``ORCA``, however they are given
@@ -312,6 +316,44 @@ _WARNED = set()
 def quarantine_reason(model_chemistry):
     """The reason of a quarantined row: its model chemistry after "UNUSABLE:"."""
     return str(model_chemistry or "").split(":", 1)[-1].strip()
+
+
+#: A row flagged by hand keeps its values and its key, and lookups still return
+#: it, with its flags (a list of texts) in ``record["flags"]`` so that the caller
+#: can see and report them; an unflagged record has no "flags". A flag is an
+#: entry in ``row_history`` (kind "flagged", the text in its reason), and
+#: "flag cleared" clears a row's flags, so flags need no column and work in a
+#: store of any schema. Code from before flags ignores them.
+FLAGGED = "flagged"
+FLAG_CLEARED = "flag cleared"
+#: The flag of a row whose source configuration is gone, so its provenance can
+#: no longer be checked
+UNVERIFIED_SOURCE = "unverified source"
+
+
+def flags_of(db, table, ids):
+    """{row id: [flag texts]} of the rows `ids` of `table` that are flagged now:
+    the "flagged" entries in ``row_history`` after the row's last "flag
+    cleared". A store without ``row_history`` has no flags."""
+    ids = sorted({i for i in ids if i is not None})
+    out = {}
+    try:
+        for start in range(0, len(ids), 500):
+            part = ids[start : start + 500]
+            rows = db.execute(
+                "SELECT row, kind, reason FROM row_history WHERE table_name = ? "
+                f"AND kind IN (?, ?) AND row IN ({', '.join('?' * len(part))}) "
+                "ORDER BY id",
+                [table, FLAGGED, FLAG_CLEARED] + part,
+            ).fetchall()
+            for row, kind, reason in rows:
+                if kind == FLAG_CLEARED:
+                    out.pop(row, None)
+                elif reason not in out.setdefault(row, []):
+                    out[row].append(reason)
+    except sqlite3.OperationalError:  # a store from before row_history
+        return {}
+    return out
 
 
 def same_model_chemistry(a, b, program_a=None, program_b=None):
@@ -641,6 +683,130 @@ class GeometryEnergyMixin:
             ),
         )
 
+    # -- flags ------------------------------------------------------------------
+
+    def flag(self, table, ids, text, *, dry_run=False):
+        """Flag rows of `table` ("fragment", "geometry" or "energy") with `text`
+        (e.g. f"{UNVERIFIED_SOURCE}: ..."): their values and keys stay, and
+        lookups return them with the flags in ``record["flags"]``. A row already
+        carrying `text` is left alone. Returns the ids flagged (with `dry_run`,
+        that would be)."""
+        return self._set_flags(table, ids, text, FLAGGED, dry_run)
+
+    def clear_flags(self, table, ids, reason, *, dry_run=False):
+        """Clear the flags of rows of `table`, with `reason` (a person's).
+        Returns the ids cleared (with `dry_run`, that would be)."""
+        return self._set_flags(table, ids, reason, FLAG_CLEARED, dry_run)
+
+    def _set_flags(self, table, ids, text, kind, dry_run):
+        if table not in ("fragment", "geometry", "energy"):
+            raise ValueError(f"No table '{table}' to flag rows of.")
+        if not text:
+            raise ValueError("A flag, or clearing one, needs a text.")
+        db = self._reader() if dry_run else self._writer()
+        if db is None:
+            raise FileNotFoundError(f"No fragment store at {self.path}")
+        ids = sorted(set(ids))
+        found = {
+            r[0]
+            for start in range(0, len(ids), 500)
+            for r in db.execute(
+                f"SELECT id FROM {table} WHERE id IN "
+                f"({', '.join('?' * len(ids[start : start + 500]))})",
+                ids[start : start + 500],
+            )
+        }
+        missing = [i for i in ids if i not in found]
+        if missing:
+            raise ValueError(f"No {table} rows {missing}.")
+        current = flags_of(db, table, ids)
+        if kind == FLAGGED:
+            todo = [i for i in ids if text not in current.get(i, [])]
+        else:
+            todo = [i for i in ids if i in current]
+        if dry_run or not todo:
+            return todo
+        for i in todo:
+            self._history(db, table, i, kind, current.get(i), None, reason=text)
+        db.commit()
+        logger.info(f"{kind.capitalize()} {table} rows {todo}: {text}")
+        return todo
+
+    def flagged(self, table=None):
+        """The rows flagged now: [{table, row, species, flags}] by table and id."""
+        db = self._reader()
+        if db is None:
+            return []
+        out = []
+        for name in (table,) if table else ("fragment", "geometry", "energy"):
+            try:
+                ids = [
+                    r[0]
+                    for r in db.execute(
+                        "SELECT DISTINCT row FROM row_history WHERE table_name = ? "
+                        "AND kind = ?",
+                        (name, FLAGGED),
+                    )
+                ]
+            except sqlite3.OperationalError:
+                return []
+            for row, flags in sorted(flags_of(db, name, ids).items()):
+                if name == "energy":
+                    species = db.execute(
+                        "SELECT g.species FROM energy e LEFT JOIN geometry g ON "
+                        "g.geometry_hash = e.geometry_hash WHERE e.id = ?",
+                        (row,),
+                    ).fetchone()
+                else:
+                    species = db.execute(
+                        f"SELECT species FROM {name} WHERE id = ?", (row,)
+                    ).fetchone()
+                if species is None:  # the row is gone
+                    continue
+                out.append(
+                    {
+                        "table": name,
+                        "row": row,
+                        "species": species[0],
+                        "flags": flags,
+                    }
+                )
+        return out
+
+    def _with_flags(self, db, table, records):
+        """Put the flags of `records` (of `table`) in their ``"flags"``, warning
+        once per process for each flagged row. Returns `records`."""
+        flags = flags_of(db, table, [r.get("id") for r in records])
+        for record in records:
+            mine = flags.get(record.get("id"))
+            if not mine:
+                continue
+            record["flags"] = list(mine)
+            key = (str(self.path), table, record["id"], FLAGGED)
+            if key not in _WARNED:
+                _WARNED.add(key)
+                logger.warning(
+                    f"The fragment store's {table} row {record['id']} "
+                    f"({record.get('species', record.get('geometry_hash'))}) is "
+                    f"flagged: {'; '.join(mine)}"
+                )
+        return records
+
+    def _clear_flags_on_supersede(self, db, table, row, reason):
+        """A row whose values are superseded loses its flags (the values they
+        were about are gone), with the reason in ``row_history``."""
+        current = flags_of(db, table, [row]).get(row)
+        if current:
+            self._history(
+                db,
+                table,
+                row,
+                FLAG_CLEARED,
+                current,
+                None,
+                reason=f"values superseded: {reason}",
+            )
+
     @staticmethod
     def _difference(existing, record, fields):
         difference = 0.0
@@ -913,6 +1079,7 @@ class GeometryEnergyMixin:
             "WHERE id = ?",
             [new[c] for c in value_columns] + [existing["id"]],
         )
+        self._clear_flags_on_supersede(db, table, existing["id"], reason)
         db.commit()
         logger.info(f"Superseded {table} row {existing['id']}: {reason}")
         return "superseded", existing["id"]
@@ -1023,7 +1190,9 @@ class GeometryEnergyMixin:
         except sqlite3.Error as e:
             logger.warning(f"The fragment store {self.path} could not be read: {e}")
             return []
-        return [_decode(r, GeometryRecord) for r in rows]
+        return self._with_flags(
+            db, "geometry", [_decode(r, GeometryRecord) for r in rows]
+        )
 
     def energy(
         self,
@@ -1050,7 +1219,9 @@ class GeometryEnergyMixin:
                     (geometry_hash, fingerprint),
                 ).fetchone()
                 if row is not None:
-                    return _decode(row, EnergyRecord)
+                    return self._with_flags(db, "energy", [_decode(row, EnergyRecord)])[
+                        0
+                    ]
             if model_chemistry:
                 rows = self._unverified_rows(
                     db,
@@ -1061,7 +1232,8 @@ class GeometryEnergyMixin:
                     version,
                 )
                 if rows:
-                    return _decode(min(rows, key=lambda r: r["id"]), EnergyRecord)
+                    best = _decode(min(rows, key=lambda r: r["id"]), EnergyRecord)
+                    return self._with_flags(db, "energy", [best])[0]
         except sqlite3.OperationalError:
             return None
         except sqlite3.Error as e:
@@ -1103,7 +1275,9 @@ class GeometryEnergyMixin:
             ).fetchall()
         except sqlite3.Error:
             return []
-        return [_decode(r, GeometryRecord) for r in rows]
+        return self._with_flags(
+            db, "geometry", [_decode(r, GeometryRecord) for r in rows]
+        )
 
     def energies(self, geometry_hash):
         """Every energy row on a geometry."""
@@ -1117,7 +1291,7 @@ class GeometryEnergyMixin:
             ).fetchall()
         except sqlite3.Error:
             return []
-        return [_decode(r, EnergyRecord) for r in rows]
+        return self._with_flags(db, "energy", [_decode(r, EnergyRecord) for r in rows])
 
     def species_at(
         self,

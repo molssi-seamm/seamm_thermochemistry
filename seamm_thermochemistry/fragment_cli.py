@@ -13,6 +13,9 @@ command line::
     seamm-thermochemistry-fragments writeback-log [--job JOB] [--species SMILES]
     seamm-thermochemistry-fragments duplicates --layers [--official FILE]
     seamm-thermochemistry-fragments migrate [--store FILE]
+    seamm-thermochemistry-fragments flag --job JOB --configuration C ... --text TEXT
+    seamm-thermochemistry-fragments flag --table T --id N ... --clear REASON
+    seamm-thermochemistry-fragments flagged
     seamm-thermochemistry-fragments merge SOURCE.db ... [--store FILE]
     seamm-thermochemistry-fragments export --out FILE [--label TEXT]
     seamm-thermochemistry-fragments official build --version V --out FILE
@@ -190,6 +193,31 @@ def main(argv=None):
         help="Only the schema (the geometry level in the key, the tables): leave "
         "the model chemistries as they are.",
     )
+
+    flag = sub.add_parser(
+        "flag",
+        help="Flag rows by hand (e.g. 'unverified source: ...' for rows whose "
+        "source configuration is gone): their values stay and lookups still "
+        "return them, with the flag. Or clear the flags of rows.",
+    )
+    flag.add_argument("--job", help="The rows from this job (its id, e.g. 6074).")
+    flag.add_argument(
+        "--configuration",
+        nargs="+",
+        help="With --job: only the rows from these configurations of it.",
+    )
+    flag.add_argument(
+        "--table", choices=("fragment", "geometry", "energy"), help="With --id."
+    )
+    flag.add_argument("--id", nargs="+", type=int, help="Rows of --table.")
+    what = flag.add_mutually_exclusive_group(required=True)
+    what.add_argument("--text", help="The flag, e.g. 'unverified source: ...'.")
+    what.add_argument("--clear", metavar="REASON", help="Clear the rows' flags.")
+    flag.add_argument(
+        "--dry-run", action="store_true", help="Say which rows, writing nothing."
+    )
+
+    sub.add_parser("flagged", help="List the rows flagged now, with their flags.")
 
     merge = sub.add_parser(
         "merge",
@@ -496,6 +524,50 @@ def main(argv=None):
                     f"Migrated (schema {old} -> {new}; names normalized: "
                     f"{changed or 'none'}{levels}). Backup: {result['backup']}"
                 )
+        elif args.command == "flag":
+            if args.job and args.text:
+                done = T.flag_job_rows(
+                    args.store,
+                    args.job,
+                    args.configuration,
+                    args.text,
+                    dry_run=args.dry_run,
+                )
+            elif args.table and args.id:
+                store = F.FragmentStore(args.store, create=not args.dry_run)
+                with store:
+                    method = store.flag if args.text else store.clear_flags
+                    done = {
+                        args.table: method(
+                            args.table,
+                            args.id,
+                            args.text or args.clear,
+                            dry_run=args.dry_run,
+                        )
+                    }
+            else:
+                parser.error(
+                    "flag needs --job and --configuration (with --text), or "
+                    "--table and --id"
+                )
+            verb = {
+                (True, True): "Would flag",
+                (True, False): "Flagged",
+                (False, True): "Would clear the flags of",
+                (False, False): "Cleared the flags of",
+            }[(bool(args.text), args.dry_run)]
+            for table, ids in done.items():
+                ids = ", ".join(str(i) for i in ids) or "none (nothing to do)"
+                print(f"{verb} {table} rows: {ids}")
+        elif args.command == "flagged":
+            rows = F.FragmentStore(args.store).flagged()
+            if not rows:
+                print("No rows are flagged.")
+            for r in rows:
+                print(
+                    f"{r['table']} row {r['row']} ({r['species']}): "
+                    + "; ".join(r["flags"])
+                )
         elif args.command == "merge":
             counts = T.merge_stores(
                 F.fragment_store_path(args.store), args.sources, label=args.label
@@ -569,6 +641,8 @@ def _layer(row, store):
 
 def _print(r, store=None):
     flag = "" if r["verified"] else " [unverified]"
+    if r.get("flags"):
+        flag += f" [flagged: {'; '.join(r['flags'])}]"
     values = ", ".join(
         f"{k} = {r[k]:.3f}" for k in ("E", "ZPE", "H") if r.get(k) is not None
     )

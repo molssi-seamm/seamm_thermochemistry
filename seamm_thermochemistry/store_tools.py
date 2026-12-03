@@ -41,7 +41,10 @@ from .geometry_store import (
     SCHEMA_VERSION,
     EnergyRecord,
     GeometryRecord,
+    FLAG_CLEARED,
+    FLAGGED,
     _decode,
+    flags_of,
     is_unusable,
     split_model_chemistry,
 )
@@ -53,6 +56,8 @@ __all__ = [
     "sanity_check",
     "load_exclusions",
     "job_id_only",
+    "rows_of_job",
+    "flag_job_rows",
     "migrate_store",
     "export_local",
     "merge_stores",
@@ -141,6 +146,19 @@ def _row_by_key(store, table, record):
     if row is None:
         return None
     return dict(row)
+
+
+def _copy_flags(source, target, table, record):
+    """Flag `record`'s new row in `target` as its row in `source` is flagged.
+    Returns the number of flags copied."""
+    db = source._connect()
+    flags = flags_of(db, table, [record["id"]]).get(record["id"])
+    if not flags:
+        return 0
+    row = _row_by_key(target, table, record)
+    if row is None:
+        return 0
+    return sum(len(target.flag(table, [row["id"]], text)) for text in flags)
 
 
 def _difference(a, b, fields):
@@ -301,7 +319,13 @@ def merge_stores(target, sources, *, label=None, allow_official=False):
                 f"{store.path} is an official store; merge into a local store, or "
                 "build a new official one."
             )
-        counts = {"fragment": {}, "geometry": {}, "energy": {}, "history": 0}
+        counts = {
+            "fragment": {},
+            "geometry": {},
+            "energy": {},
+            "history": 0,
+            "flags": 0,
+        }
         for source in sources:
             src = source if isinstance(source, FragmentStore) else FragmentStore(source)
             name = label or str(src.path)
@@ -311,6 +335,10 @@ def merge_stores(target, sources, *, label=None, allow_official=False):
                         outcome = _put(store, table, record)
                         tally = counts[table]
                         tally[outcome] = tally.get(outcome, 0) + 1
+                        if outcome == "inserted":
+                            # a row that was there already keeps its own
+                            # provenance, and so its own flags
+                            counts["flags"] += _copy_flags(src, store, table, record)
                         counts["history"] += _copy_history(
                             src, store, table, record, name
                         )
@@ -644,6 +672,74 @@ def _drop_unusable(store):
     return dropped
 
 
+def _drop_flagged(store):
+    """Delete the rows flagged by hand (see
+    :meth:`~seamm_thermochemistry.geometry_store.GeometryEnergyMixin.flag`): an
+    official store publishes no value to be recomputed before use. Returns
+    [{table, row, species, flags}] for the report."""
+    flagged = store.flagged()
+    db = store._connect(create=True)
+    for f in flagged:
+        db.execute(f"DELETE FROM {f['table']} WHERE id = ?", (f["row"],))
+    _prune_flags(db)
+    db.commit()
+    return flagged
+
+
+def _prune_flags(db):
+    """Delete the flag entries of rows no longer in the store, so that a new
+    row given a deleted row's id never inherits its flags."""
+    for table in ("fragment", "geometry", "energy"):
+        db.execute(
+            "DELETE FROM row_history WHERE table_name = ? AND kind IN (?, ?) AND "
+            f"row NOT IN (SELECT id FROM {table})",
+            (table, FLAGGED, FLAG_CLEARED),
+        )
+
+
+def rows_of_job(store, job, configurations=None):
+    """{table: [row ids]} of the rows a job gave, by its id (e.g. "6074", see
+    :func:`job_id_only`) or its full provenance; with `configurations`, only the
+    rows from those configurations of it."""
+    db = store._connect()
+    wanted = {str(c) for c in configurations} if configurations else None
+    out = {}
+    for table in ("fragment", "geometry", "energy"):
+        try:
+            rows = db.execute(
+                f"SELECT id, job, configuration FROM {table} ORDER BY id"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            continue
+        ids = [
+            r[0]
+            for r in rows
+            if (r[1] == job or job_id_only(r[1]) == str(job))
+            and (wanted is None or str(r[2]) in wanted)
+        ]
+        if ids:
+            out[table] = ids
+    return out
+
+
+def flag_job_rows(path, job, configurations, text, *, dry_run=False):
+    """Flag every row a job's `configurations` gave (fragment, geometry and
+    energy tables) with `text`; their values stay and lookups return them with
+    the flag. Returns {table: [ids flagged]} (with `dry_run`, that would be)."""
+    if not configurations:
+        raise ValueError("Name the configurations whose rows to flag.")
+    with FragmentStore(path, create=not dry_run) as store:
+        rows = rows_of_job(store, job, configurations)
+        if not rows:
+            raise ValueError(
+                f"No rows from job {job}, configurations {sorted(configurations)}."
+            )
+        return {
+            table: store.flag(table, ids, text, dry_run=dry_run)
+            for table, ids in rows.items()
+        }
+
+
 def _exclude(store, excluded):
     """Delete the excluded rows: a whole species state, or one conformer of it
     (the energies on a deleted geometry, and the fragment-table records made from
@@ -805,6 +901,7 @@ def build_official(
                     + "\n  ".join(conflicts[:50])
                 )
             report["quarantined"] = _drop_unusable(store)
+            report["flagged"] = _drop_flagged(store)
             report["deselected"] = _select(
                 store, frequency_fingerprints, energy_fingerprints
             )
@@ -836,6 +933,8 @@ def build_official(
                         + "\n  ".join(lines[:100])
                     )
             db = store._connect(create=True)
+            _prune_flags(db)
+            db.commit()
             report["rows"] = {
                 t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                 for t in ("fragment", "geometry", "energy")
