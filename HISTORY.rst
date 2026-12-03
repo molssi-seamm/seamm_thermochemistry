@@ -1,7 +1,7 @@
 =======
 History
 =======
-2026.12.5 -- The geometry level in the fragment table's key (schema 5)
+2026.12.5 -- The geometry level in the fragment table's key (schema 5); flags on rows
     * A fragment record of an energy alone -- a single point at a higher level -- is
       now keyed on the level of the geometry it was computed on as well. Before, single
       points at one level on geometries of two levels (revDSD on r2SCAN-3c and on PBE0
