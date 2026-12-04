@@ -1918,6 +1918,19 @@ def harvest_configuration(
             if isinstance(calculation, dict)
             else None
         )
+        # The pairing guard, before any row is made: an energy computed on another
+        # geometry (e.g. by an earlier optimization whose properties stayed with
+        # the configuration) belongs in no table with this geometry -- neither
+        # the energy table, nor the fragment table, nor as a geometry row
+        if calc_geometry and calc_geometry != fingerprint_hash:
+            reason = (
+                "The energy was computed on a different geometry "
+                f"({calc_geometry}) from the one it would be stored with "
+                f"({fingerprint_hash})."
+            )
+            counts["skipped"].append(f"{species} ({name}): {reason}")
+            note("energy", "refused", reason=reason)
+            continue
         program = version = None
         if isinstance(calculation, dict):
             program = calculation.get("program")
