@@ -1475,6 +1475,21 @@ def harvest_job(
     return counts
 
 
+def _geometry_hash_of_row(store, row):
+    """The geometry hash of a geometry row of the store (the local layer of a
+    two-layer store, where harvests write), or None if it cannot be read."""
+    if row is None:
+        return None
+    try:
+        db = getattr(store, "local", store)._connect(create=True)
+        found = db.execute(
+            "SELECT geometry_hash FROM geometry WHERE id = ?", (int(row),)
+        ).fetchone()
+    except (AttributeError, TypeError, ValueError, sqlite3.Error):
+        return None
+    return found[0] if found is not None else None
+
+
 def structure_smiles(configuration):
     """(canonical SMILES, SMILES) of a configuration's structure, found from its
     bonds; the canonical one is None if RDKit cannot read it. Raises if molsystem
@@ -1807,6 +1822,9 @@ def harvest_configuration(
     # is keyed on the level of the geometry it was computed on, the frequency
     # level of the configuration's thermal data
     fragment_rows = []
+    # ... and the energy rows until the geometry rows are written
+    energy_rows = []
+    geometry_not_stored = []  # (row, its geometry hash, outcome)
 
     def put_fragments():
         thermal = {r["frequency_fingerprint"] for r, _ in fragment_rows}
@@ -2016,6 +2034,9 @@ def harvest_configuration(
                     outcome, row = store.put_geometry(geometry)
                 tally("geometry", outcome)
                 note("geometry", outcome, row, name, which=geometry["conformer"])
+                kept = _geometry_hash_of_row(store, row)
+                if kept is not None and kept != fingerprint_hash:
+                    geometry_not_stored.append((row, kept, outcome))
             except PairingError as e:
                 counts["skipped"].append(f"{species}: {e}")
                 note("geometry", "refused", reason=str(e))
@@ -2037,6 +2058,26 @@ def harvest_configuration(
             counts["skipped"].append(f"{species} ({name}): {e}")
             note("energy", "refused", reason=str(e))
             continue
+        energy_rows.append((energy_row, name))
+
+    # The energy rows wait for the geometry rows, so that each links to its
+    # geometry whatever the order of the properties. When the configuration's
+    # geometry was not stored -- the store kept another structure at its key
+    # (the same minimum again, or a structure it already had values for) --
+    # its energies are on a geometry the store does not hold, where no lookup
+    # finds them: they are left out, and reported.
+    if geometry_not_stored:
+        row, kept, outcome = geometry_not_stored[0]
+        reason = (
+            f"its geometry ({fingerprint_hash}) was not stored: the store kept "
+            f"geometry row {row} ({kept}) at its key ({outcome}), so its "
+            "energies, computed on another structure, are not stored either"
+        )
+        for energy_row, name in energy_rows:
+            counts["skipped"].append(f"{species} ({name}): {reason}")
+            note("energy", "refused", reason=reason)
+        energy_rows = []
+    for energy_row, name in energy_rows:
         if supersede:
             outcome, row = store.supersede_energy(energy_row, supersede, force=force)
         else:

@@ -383,6 +383,89 @@ def test_refused_energy_with_thermal_data_makes_no_rows(tmp_path, store):
     assert store.geometries("O") == []
 
 
+def _water_job(tmp_path, name, job_id, shift=0.0, plain_energy_first=False):
+    """A job with water at r2SCAN-3c (thermal data) and a revDSD single point on
+    the same geometry, the first atom moved by `shift` Å. With
+    `plain_energy_first`, the optimizer's energy (no ZPE, the same fingerprint
+    as the thermal one) is stored first, as an optimization step before a
+    thermochemistry step does."""
+    molsystem = pytest.importorskip("molsystem")
+    job_dir = tmp_path / name
+    job_dir.mkdir()
+    db = molsystem.SystemDB(filename=f"file:{job_dir / 'seamm.db'}")
+    system = db.create_system(name="CBH:O", make_current=True)
+    c = system.create_configuration(name="initial", make_current=True)
+    c.from_smiles("O")
+    xyz = c.atoms.get_coordinates(fractionals=False)
+    xyz[0][0] += shift
+    c.atoms.set_coordinates(xyz, fractionals=False)
+    ghash = G.hash_geometry(c.atoms.symbols, c.atoms.get_coordinates(fractionals=False))
+    p = c.properties
+
+    def put(name, kind, value, units=None):
+        p.add(name, kind, units=units, noerror=True)
+        p.put(name, value)
+
+    calc = {"program": "ORCA", "version": "6.1.1", "geometry fingerprint": ghash}
+    if plain_energy_first:
+        s = "#ORCA#DFT@R2SCAN-3C"
+        put("total energy" + s, "float", -76.0, "E_h")
+        put("settings fingerprint" + s, "str", "orca:r2scan")
+        put("calculation" + s, "json", calc)
+    s = f"#Thermochemistry#{R2SCAN}"
+    put("total energy" + s, "float", -76.0, "E_h")
+    put("ZPE" + s, "float", 55.0, "kJ/mol")
+    put("H(298.15 K)" + s, "float", -76.0 * 2625.4996394799 + 65.0, "kJ/mol")
+    put("settings fingerprint" + s, "str", "orca:r2scan")
+    put("frequency fingerprint" + s, "str", "orca:r2scan")
+    put("calculation" + s, "json", calc)
+    s = f"#ORCA#{REVDSD}"
+    put("total energy" + s, "float", -76.3, "E_h")
+    put("settings fingerprint" + s, "str", "orca:revdsd")
+    put("calculation" + s, "json", calc)
+    db.close()
+    (job_dir / "job_data.json").write_text(json.dumps({"job id": job_id}))
+    return job_dir, ghash
+
+
+def test_energies_of_a_geometry_not_stored_are_left_out(tmp_path, store):
+    """A second job's structure of the same minimum, at a slightly different
+    geometry, is a duplicate of the stored geometry row: its energies are on a
+    geometry the store does not hold, so they are not stored (no orphans)."""
+    first, kept = _water_job(tmp_path, "a", 1)
+    counts = harvest_job(first, store, all_systems=False)
+    assert counts["geometry"] == {"inserted": 1}
+    assert counts["energy"] == {"inserted": 2}
+
+    second, other = _water_job(tmp_path, "b", 2, shift=0.001)
+    assert other != kept
+    counts = harvest_job(second, store, all_systems=False)
+    assert counts["geometry"] == {"duplicate": 1}
+    assert counts["energy"] == {}
+    assert len(counts["skipped"]) == 2
+    assert all("was not stored" in s for s in counts["skipped"])
+
+    db = sqlite3.connect(store.path)
+    assert db.execute("SELECT COUNT(*) FROM energy").fetchone()[0] == 2
+    orphans = db.execute(
+        "SELECT COUNT(*) FROM energy e LEFT JOIN geometry g "
+        "ON g.geometry_hash = e.geometry_hash WHERE g.id IS NULL"
+    ).fetchone()[0]
+    assert orphans == 0
+
+
+def test_energy_rows_link_to_their_geometry_row(tmp_path, store):
+    """An energy stored before the property that makes the geometry row (the
+    optimizer's energy, then the thermochemistry step's) is still linked to
+    the geometry row."""
+    job_dir, ghash = _water_job(tmp_path, "a", 1, plain_energy_first=True)
+    counts = harvest_job(job_dir, store, all_systems=False)
+    assert counts["geometry"] == {"inserted": 1}
+    db = sqlite3.connect(store.path)
+    rows = db.execute("SELECT geometry FROM energy").fetchall()
+    assert len(rows) == 2 and all(r[0] is not None for r in rows)
+
+
 def test_cli_geometries(job, tmp_path, capsys):
     from seamm_thermochemistry import fragment_cli
 
