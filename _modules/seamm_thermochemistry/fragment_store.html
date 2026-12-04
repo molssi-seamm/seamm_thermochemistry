@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.6.1 documentation</title>
+    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.6.2 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=4a070fcc"></script>
+    <script src="../../_static/documentation_options.js?v=7dff85a6"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.6.1" />
+  <meta name="docsearch:version" content="2026.12.6.2" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1959,6 +1959,21 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_geometry_hash_of_row</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">row</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The geometry hash of a geometry row of the store (the local layer of a</span>
+<span class="sd">    two-layer store, where harvests write), or None if it cannot be read."""</span>
+    <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">db</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"local"</span><span class="p">,</span> <span class="n">store</span><span class="p">)</span><span class="o">.</span><span class="n">_connect</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="s2">"SELECT geometry_hash FROM geometry WHERE id = ?"</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">row</span><span class="p">),)</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">AttributeError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Error</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">structure_smiles</span><span class="p">(</span><span class="n">configuration</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""(canonical SMILES, SMILES) of a configuration's structure, found from its</span>
 <span class="sd">    bonds; the canonical one is None if RDKit cannot read it. Raises if molsystem</span>
@@ -2293,6 +2308,9 @@
     <span class="c1"># is keyed on the level of the geometry it was computed on, the frequency</span>
     <span class="c1"># level of the configuration's thermal data</span>
     <span class="n">fragment_rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># ... and the energy rows until the geometry rows are written</span>
+    <span class="n">energy_rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">geometry_not_stored</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># (row, its geometry hash, outcome)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">put_fragments</span><span class="p">():</span>
         <span class="n">thermal</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"frequency_fingerprint"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">fragment_rows</span><span class="p">}</span>
@@ -2502,6 +2520,9 @@
                     <span class="n">outcome</span><span class="p">,</span> <span class="n">row</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">put_geometry</span><span class="p">(</span><span class="n">geometry</span><span class="p">)</span>
                 <span class="n">tally</span><span class="p">(</span><span class="s2">"geometry"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">)</span>
                 <span class="n">note</span><span class="p">(</span><span class="s2">"geometry"</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">which</span><span class="o">=</span><span class="n">geometry</span><span class="p">[</span><span class="s2">"conformer"</span><span class="p">])</span>
+                <span class="n">kept</span> <span class="o">=</span> <span class="n">_geometry_hash_of_row</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">row</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">kept</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">kept</span> <span class="o">!=</span> <span class="n">fingerprint_hash</span><span class="p">:</span>
+                    <span class="n">geometry_not_stored</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">row</span><span class="p">,</span> <span class="n">kept</span><span class="p">,</span> <span class="n">outcome</span><span class="p">))</span>
             <span class="k">except</span> <span class="n">PairingError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
                 <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
                 <span class="n">note</span><span class="p">(</span><span class="s2">"geometry"</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
@@ -2523,6 +2544,26 @@
             <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">note</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
             <span class="k">continue</span>
+        <span class="n">energy_rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">energy_row</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
+
+    <span class="c1"># The energy rows wait for the geometry rows, so that each links to its</span>
+    <span class="c1"># geometry whatever the order of the properties. When the configuration's</span>
+    <span class="c1"># geometry was not stored -- the store kept another structure at its key</span>
+    <span class="c1"># (the same minimum again, or a structure it already had values for) --</span>
+    <span class="c1"># its energies are on a geometry the store does not hold, where no lookup</span>
+    <span class="c1"># finds them: they are left out, and reported.</span>
+    <span class="k">if</span> <span class="n">geometry_not_stored</span><span class="p">:</span>
+        <span class="n">row</span><span class="p">,</span> <span class="n">kept</span><span class="p">,</span> <span class="n">outcome</span> <span class="o">=</span> <span class="n">geometry_not_stored</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">reason</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"its geometry (</span><span class="si">{</span><span class="n">fingerprint_hash</span><span class="si">}</span><span class="s2">) was not stored: the store kept "</span>
+            <span class="sa">f</span><span class="s2">"geometry row </span><span class="si">{</span><span class="n">row</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">kept</span><span class="si">}</span><span class="s2">) at its key (</span><span class="si">{</span><span class="n">outcome</span><span class="si">}</span><span class="s2">), so its "</span>
+            <span class="s2">"energies, computed on another structure, are not stored either"</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">energy_row</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">energy_rows</span><span class="p">:</span>
+            <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">note</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+        <span class="n">energy_rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">energy_row</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">energy_rows</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">supersede</span><span class="p">:</span>
             <span class="n">outcome</span><span class="p">,</span> <span class="n">row</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">supersede_energy</span><span class="p">(</span><span class="n">energy_row</span><span class="p">,</span> <span class="n">supersede</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
