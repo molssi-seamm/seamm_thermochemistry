@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.6 documentation</title>
+    <title>seamm_thermochemistry.fragment_store &#8212; SEAMM thermochemistry Plug-in 2026.12.6.1 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=4deca99d"></script>
+    <script src="../../_static/documentation_options.js?v=4a070fcc"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.6" />
+  <meta name="docsearch:version" content="2026.12.6.1" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -2404,6 +2404,19 @@
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">calculation</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
             <span class="k">else</span> <span class="kc">None</span>
         <span class="p">)</span>
+        <span class="c1"># The pairing guard, before any row is made: an energy computed on another</span>
+        <span class="c1"># geometry (e.g. by an earlier optimization whose properties stayed with</span>
+        <span class="c1"># the configuration) belongs in no table with this geometry -- neither</span>
+        <span class="c1"># the energy table, nor the fragment table, nor as a geometry row</span>
+        <span class="k">if</span> <span class="n">calc_geometry</span> <span class="ow">and</span> <span class="n">calc_geometry</span> <span class="o">!=</span> <span class="n">fingerprint_hash</span><span class="p">:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"The energy was computed on a different geometry "</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">calc_geometry</span><span class="si">}</span><span class="s2">) from the one it would be stored with "</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">fingerprint_hash</span><span class="si">}</span><span class="s2">)."</span>
+            <span class="p">)</span>
+            <span class="n">counts</span><span class="p">[</span><span class="s2">"skipped"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">species</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">note</span><span class="p">(</span><span class="s2">"energy"</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">program</span> <span class="o">=</span> <span class="n">version</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">calculation</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="n">program</span> <span class="o">=</span> <span class="n">calculation</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"program"</span><span class="p">)</span>
