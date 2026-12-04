@@ -1,6 +1,19 @@
 =======
 History
 =======
+2026.12.6.2 -- Bugfix: energies are no longer stored without their geometry
+    * The geometry table holds one structure per species, charge, multiplicity, level
+      and conformer. When a harvested structure was a second one at such a key (a
+      duplicate within tolerance, or a differing one that is only logged), its geometry
+      row was not stored, but its energies were, under its own geometry hash. No
+      lookup could reach them, since energies are found through their geometry row.
+      Such energies are now left out too, and reported as skipped with the row the
+      store kept.
+    * Energy rows are written after the configuration's geometry rows, so each links to
+      its geometry row. Before, an optimizer's energy harvested ahead of the
+      thermochemistry results was left without the link (lookups used the hash, so
+      results were not affected).
+
 2026.12.6.1 -- Bugfix: an energy refused for its geometry no longer reaches the fragment table
     * Harvesting refuses an energy whose calculation ran on a different geometry from
       the configuration it is stored with (e.g. an earlier optimization's energy that
