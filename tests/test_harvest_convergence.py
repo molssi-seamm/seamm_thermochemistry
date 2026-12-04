@@ -320,11 +320,23 @@ def test_rigid_species(smiles):
         ("O=C(O)c1cccc(F)c1", "rotatable"),  # the COOH rotor counts
         ("CCCC", "rotatable"),
         ("CCCCCCCCCF", "rotatable"),
+        ("C[N+](C)(C)C.[Cl-]", "separate molecules or ions"),
     ],
 )
 def test_species_with_conformers(smiles, why):
     reasons = F.rigid_reasons(smiles)
     assert reasons and any(why in r for r in reasons)
+
+
+def test_a_cluster_is_not_rigid_and_is_classified_at_once():
+    """Job 6129's (MeCN)7.Br-: its parts are not compared, which took hours."""
+    import time
+
+    start = time.monotonic()
+    reasons = F.rigid_reasons("CC#N." * 7 + "[Br-]")
+    assert reasons == ["8 separate molecules or ions"]
+    assert time.monotonic() - start < 5
+    assert F.is_rigid("[Na+].[Cl-]")  # two atoms
 
 
 def test_the_rigid_check_is_reproducible():

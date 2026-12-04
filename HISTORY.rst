@@ -1,6 +1,14 @@
 =======
 History
 =======
+2026.12.6 -- A cluster is never rigid, so harvesting one no longer hangs
+    * A species of more than one molecule or ion (a cluster such as (MeCN)7.Br-, or an
+      ion pair of more than two atoms) is not rigid: the arrangement of its parts has
+      many minima. Before, the rigidity check embedded it and compared the embeddings
+      over every way of swapping its identical parts, which ran for hours and held up
+      the JobServer's harvests (job 6129). Atoms, diatomics and single molecules are
+      classified as before.
+
 2026.12.5 -- The geometry level in the fragment table's key (schema 5); flags on rows
     * A fragment record of an energy alone -- a single point at a higher level -- is
       now keyed on the level of the geometry it was computed on as well. Before, single

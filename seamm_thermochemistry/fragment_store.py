@@ -2287,7 +2287,10 @@ def rigid_reasons(smiles):
     non-aromatic ring of four atoms or more, or embeddings (``RIGID_EMBEDDINGS``
     ETKDG embeddings with seed ``RIGID_SEED``, optimized with MMFF or else UFF)
     that are not all one minimum (:func:`conformer_rmsd` within ``RIGID_RMSD``
-    Å, hydrogens included). Atoms and diatomics are rigid. A species that
+    Å, hydrogens included). Atoms and diatomics are rigid. A species of more than
+    one molecule or ion (a cluster, an ion pair of more than two atoms) is not:
+    the arrangement of its parts has many minima, and comparing its embeddings
+    would mean trying every way of swapping its identical parts. A species that
     cannot be read or embedded is not."""
     try:
         from rdkit import Chem
@@ -2305,6 +2308,11 @@ def rigid_reasons(smiles):
         mol = Chem.AddHs(mol, addCoords=False)
     if mol.GetNumAtoms() <= 2:
         return []
+    parts = len(Chem.GetMolFrags(mol))
+    if parts > 1:
+        # Never embedded and compared: GetBestRMS over 7 identical MeCN and a Br-
+        # ran for hours (job 6129's harvest, 2026-12-03)
+        return [f"{parts} separate molecules or ions"]
     reasons = []
     rotor = Chem.MolFromSmarts("[!D1&!$(*#*)]-&!@[!D1&!$(*#*)]")
     top = Chem.MolFromSmarts(_SYMMETRIC_TOP)
