@@ -1,6 +1,15 @@
 =======
 History
 =======
+2026.12.6.1 -- Bugfix: an energy refused for its geometry no longer reaches the fragment table
+    * Harvesting refuses an energy whose calculation ran on a different geometry from
+      the configuration it is stored with (e.g. an earlier optimization's energy that
+      stayed with the configuration after a tighter one moved the atoms). The guard
+      kept it out of the energy table only: it still made a fragment row, filed under
+      the final geometry and its level, and an energy that came with its own ZPE and H
+      would also have made a geometry row. The guard now runs first, so a refused
+      energy makes no row in any table.
+
 2026.12.6 -- A cluster is never rigid, so harvesting one no longer hangs
     * A species of more than one molecule or ion (a cluster such as (MeCN)7.Br-, or an
       ion pair of more than two atoms) is not rigid: the arrangement of its parts has

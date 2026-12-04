@@ -333,6 +333,56 @@ def test_harvest_geometry_and_energy(job, store):
     assert again["energy"] == {"duplicate": 3}
 
 
+def test_refused_energy_makes_no_fragment_row(job, store):
+    """The pairing guard keeps a refused energy out of the fragment table too,
+    not only the energy table."""
+    counts = harvest_job(job, store, all_systems=False)
+    assert counts["energy"] == {"inserted": 3}
+    water = {r["energy_fingerprint"] for r in store.records("O")}
+    methane = {r["energy_fingerprint"] for r in store.records("C")}
+    assert water == {"orca:r2scan", "orca:revdsd"}
+    assert methane == {"orca:r2scan"}  # its revDSD ran on another geometry
+
+
+def test_refused_energy_with_thermal_data_makes_no_rows(tmp_path, store):
+    """An energy with ZPE and H that was computed on another geometry makes no
+    geometry, energy or fragment row."""
+    molsystem = pytest.importorskip("molsystem")
+    job_dir = tmp_path / "job2"
+    job_dir.mkdir()
+    db = molsystem.SystemDB(filename=f"file:{job_dir / 'seamm.db'}")
+    system = db.create_system(name="CBH:O", make_current=True)
+    c = system.create_configuration(name="initial", make_current=True)
+    c.from_smiles("O")
+    p = c.properties
+
+    def put(name, kind, value, units=None):
+        p.add(name, kind, units=units, noerror=True)
+        p.put(name, value)
+
+    s = f"#ORCA#{R2SCAN}"
+    put("total energy" + s, "float", -76.0, "E_h")
+    put("ZPE" + s, "float", 55.0, "kJ/mol")
+    put("H(298.15 K)" + s, "float", -76.0 * 2625.4996394799 + 65.0, "kJ/mol")
+    put("settings fingerprint" + s, "str", "orca:r2scan")
+    put("frequency fingerprint" + s, "str", "orca:r2scan")
+    put(
+        "calculation" + s,
+        "json",
+        {"program": "ORCA", "version": "6.1.1", "geometry fingerprint": "sha256:x"},
+    )
+    db.close()
+    (job_dir / "job_data.json").write_text(json.dumps({"job id": 8}))
+
+    counts = harvest_job(job_dir, store, all_systems=False)
+    assert counts["inserted"] == 0
+    assert counts["geometry"] == {} and counts["energy"] == {}
+    (refused,) = counts["skipped"]
+    assert "different geometry" in refused
+    assert store.records("O") == []
+    assert store.geometries("O") == []
+
+
 def test_cli_geometries(job, tmp_path, capsys):
     from seamm_thermochemistry import fragment_cli
 
