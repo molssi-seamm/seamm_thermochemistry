@@ -6,8 +6,12 @@ Enthalpies of formation computed by SEAMM with the high-level ("tier-A")
 recipes, for reference species that neither ATcT nor the experimental library
 has. They are kept apart from the experimental library (Paul, 2026-11-15): in
 their own file, ``references-computed.db``, beside ``references-official.db``,
-whose layer is "computed" and whose one source, :data:`SOURCE`, is of kind
-"computed".
+whose layer is "computed" and whose sources are of kind "computed".
+:func:`import_computed` writes the tier-A source, :data:`SOURCE`. A computed
+value that is not tier A (e.g. one from balanced reactions at a lower level,
+tied to named reference heats) goes under a source of its own, of kind
+"computed" and ranked after :data:`SOURCE`, written with the library's own
+calls; it is read and used in the same way.
 
 How they are used (the resolver, :mod:`.resolver`):
 
