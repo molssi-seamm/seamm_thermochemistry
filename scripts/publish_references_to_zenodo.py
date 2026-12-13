@@ -87,6 +87,10 @@ CREDITS = {
     "W4-17": "W4-17 (Karton, Sylvetsky and Martin, J. Comput. Chem. 38, 2063, "
     "2017); published data, cited. Computed values, ranked behind every "
     "experimental source.",
+    "Vuori-2022": "Vuori, Rautiainen, Kolehmainen and Tuononen, Dalton Trans. 51, "
+    "15816 (2022), Table 1 (CC-BY 4.0); published data, cited. Computed W1X-1 "
+    "values for boron compounds, ranked behind every experimental source and "
+    "behind W4-17.",
     "Literature": "Measurements from the primary literature that the compilations "
     "lack; each value cites its paper and DOI.",
     "derived": "Derived from the cited values of the other sources; each "
@@ -119,8 +123,9 @@ def description(report):
         "this library only when ATcT lacks it; results that use it are labelled "
         "as mixed, or as using computed references when one of the values is "
         "computed.</p>"
-        "<p>Almost all values are experimental. The W4-17 values are computed "
-        "(high-level composite calculations from the literature), so they rank "
+        "<p>Most values are experimental. The W4-17 values and Vuori et al.'s "
+        "W1X-1 values for boron compounds are computed (composite calculations "
+        "from the literature), so they rank "
         "behind every experimental source, and SEAMM uses them only when computed "
         "references are allowed and no experimental value exists. A computed value "
         "is preferred to an experimental one only when the experimental value is "
