@@ -17,9 +17,10 @@ the atomic-heat hierarchy adopted for the library on 2026-11-19):
    stored in each library file, so a published library keeps the order it
    was built with.
 4. Computed values, when enabled ("compilations and computed"): W4-17 (0 K
-   only, used only without a 298.15 K value) and the computed layer,
-   ``references-computed.db``. They always come after every experimental
-   value, so a species with one never takes a computed value. W4-17 is
+   only, used only without a 298.15 K value), Vuori et al.'s W1X-1 values for
+   boron compounds (2022) and the computed layer, ``references-computed.db``.
+   They always come after every experimental value, so a species with one
+   never takes a computed value. W4-17 is
    computed (Paul, 2026-11-15), so "compilations" is strictly experimental.
 
 **One source per element.** For each element that ATcT does not have (its

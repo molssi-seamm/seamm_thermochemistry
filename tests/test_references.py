@@ -818,6 +818,35 @@ def test_curated_literature(tmp_path):
     library.close()
 
 
+def test_curated_vuori2022(tmp_path):
+    """Vuori et al. 2022's W1X-1 values for boron compounds: computed, 2 sigma,
+    ranked behind W4-17 and SEAMM's tier-A values, so ATcT, experiment, W4-17 and
+    our own values win where they exist. Made-up values."""
+    from seamm_thermochemistry import computed, curated
+
+    d = tmp_path / "curated"
+    d.mkdir()
+    (d / "vuori2022.csv").write_text(
+        "smiles,formula,charge,multiplicity,name,phase,dfH0_kJmol,dfH298_kJmol,"
+        "unc_kJmol,unc_level,status,citation,notes\n"
+        "CB(C)C,C3H9B,0,1,3a BMe3,g,,-100.0,6,"
+        '"2 sigma, method level (test)",computed (W1X-1),"Vuori, test row",'
+        "CBS-QB3 -90.0\n"
+    )
+    library = R.ReferenceLibrary(tmp_path / "r.db", create=True)
+    report, problems = curated.import_curated(library, d)
+    assert report == [("vuori2022.csv", "CB(C)C", "added", "computed")]
+    source = library.source("Vuori-2022")
+    assert source["kind"] == "literature" and source["retrieved"] == "vuori2022.csv"
+    assert curated.CURATED_SOURCES["w4_17.csv"][2] < source["rank"]
+    assert computed.SOURCE_RANK < source["rank"]
+    (row,) = library.species("CB(C)C")
+    best = library.best(row["id"])
+    assert best["source_name"] == "Vuori-2022" and best["status"] == "computed"
+    assert best["dfh_298k"] == -100.0 and best["unc_level"] == "2 sigma"
+    library.close()
+
+
 def _avg_page():
     """A page that gives only an average, linking its individual points."""
     return f"""<html><head><title>Testpropane</title></head><body>

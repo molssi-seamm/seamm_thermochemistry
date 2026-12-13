@@ -4,8 +4,9 @@
 
 The curated files (one CSV per source: CODATA key values, the OECD-NEA
 thermochemical database (NEA-TDB), printed JANAF, derived values, Gurvich's
-tables (TSIV), the NBS tables of 1982, spectroscopic D0, W4-17, and
-measurements from the primary literature) share common columns::
+tables (TSIV), the NBS tables of 1982, spectroscopic D0, W4-17, Vuori et
+al.'s W1X-1 values for boron compounds (2022), and measurements from the
+primary literature) share common columns::
 
     smiles, formula, charge, multiplicity, name, phase, dfH0_kJmol,
     dfH298_kJmol, unc_kJmol, unc_level, status, citation, notes
@@ -85,6 +86,17 @@ CURATED_SOURCES = {
         2017,
         "A. Karton, N. Sylvetsky and J. M. L. Martin, J. Comput. Chem. 38, 2063 "
         "(2017)",
+    ),
+    "vuori2022.csv": (
+        "Vuori-2022",
+        "literature",
+        # W1X-1 (2 sigma ~ 6 kJ/mol): behind W4-17 and behind SEAMM's own
+        # tier-A values, which are the more accurate where both exist (Paul,
+        # 2026-12-13, "use W1X-1")
+        R.COMPUTED_RANK + 15,
+        2022,
+        "H. T. Vuori, J. M. Rautiainen, E. T. Kolehmainen and H. M. Tuononen, "
+        "Dalton Trans. 51, 15816 (2022), Table 1 (W1X-1), CC-BY 4.0",
     ),
     "literature.csv": (
         "Literature",

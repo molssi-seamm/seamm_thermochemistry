@@ -1,6 +1,16 @@
 =======
 History
 =======
+Unreleased -- Vuori et al.'s W1X-1 values for boron compounds as a curated source
+    * ``add-curated`` reads ``vuori2022.csv``, the W1X-1 gas-phase enthalpies of
+      formation at 298 K of 108 boron compounds from Vuori, Rautiainen,
+      Kolehmainen and Tuononen, Dalton Trans. 51, 15816 (2022), Table 1 (CC-BY
+      4.0), into the source "Vuori-2022" (computed, 2 sigma about 6 kJ/mol).
+    * It ranks behind W4-17 and behind SEAMM's own tier-A values, so ATcT, the
+      experimental sources, W4-17 and tier-A values are used where they exist.
+      Boron had almost no reference values beyond the atom, so CBH could not reach
+      most organoboron compounds.
+
 2026.12.6.2 -- Bugfix: energies are no longer stored without their geometry
     * The geometry table holds one structure per species, charge, multiplicity, level
       and conformer. When a harvested structure was a second one at such a key (a
