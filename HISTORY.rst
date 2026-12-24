@@ -1,6 +1,18 @@
 =======
 History
 =======
+Unreleased -- References on one scale: values anchored on another source
+    * CBH references that a reaction ties to another source's values now count as that
+      source's when one source is looked for per element. Before, a set with such a
+      value had no common source, so each reference took its own best value: for
+      diethylphosphane PH3 came from JANAF (5.40 kJ/mol) beside CH3PH2 from SEAMM's
+      tier-A values, whose PH3 is 7.48, and CBH-1 was 2.08 kJ/mol too high. PH3 is now
+      the tier-A value there. Sets without an anchored value resolve as before.
+    * The anchor is read from the value's derivation in the library. The SEAMM-reaction
+      values published in 2026.12.23 have none and are taken as anchored on the tier-A
+      values, which they are.
+    * The note about several sources says when they are on one scale.
+
 Unreleased -- Vuori et al.'s W1X-1 values for boron compounds as a curated source
     * ``add-curated`` reads ``vuori2022.csv``, the W1X-1 gas-phase enthalpies of
       formation at 298 K of 108 boron compounds from Vuori, Rautiainen,

@@ -993,6 +993,26 @@ class ReferenceLibrary:
             result.append(row)
         return result
 
+    def partners(self, measurement_id):
+        """The species a value was derived from: the partners of its derivation
+        (:meth:`add_derivation`), without the elements in their reference
+        states. None when the value has no derivation."""
+        d = (
+            self._connect()
+            .execute(
+                "SELECT reaction FROM derivation WHERE measurement = ?",
+                (measurement_id,),
+            )
+            .fetchone()
+        )
+        if d is None:
+            return None
+        return [
+            p
+            for p in json.loads(d["reaction"])
+            if not (p.get("target") or p.get("element"))
+        ]
+
     def inherited_offset(self, measurement_id):
         """The offset a value derived from others inherits (science,
         2026-11-12): the partners' source offsets propagated through the
@@ -1000,17 +1020,12 @@ class ReferenceLibrary:
         :attr:`in_atct`) is resolved from ATcT and adds nothing. Returns
         (offset, "from ...") or
         None when there is no derivation or no partner source has an offset."""
-        db = self._connect()
-        d = db.execute(
-            "SELECT reaction FROM derivation WHERE measurement = ?", (measurement_id,)
-        ).fetchone()
-        if d is None:
+        partners = self.partners(measurement_id)
+        if partners is None:
             return None
         total = 0.0
         names = []
-        for p in json.loads(d["reaction"]):
-            if p.get("target") or p.get("element"):
-                continue
+        for p in partners:
             if self.in_atct is not None and self.in_atct(
                 p["smiles"], p.get("charge", 0), p.get("multiplicity")
             ):
@@ -1290,6 +1305,8 @@ class LayeredReferences:
                     if name == "computed" and ref["source_kind"] != "computed":
                         continue
                     ref["layer"] = name
+                    if is_computed(ref):
+                        ref["partners"] = library.partners(ref["id"])
                     ref["preferred"] = (
                         best is not None and ref["reference_id"] == best["reference_id"]
                     )
