@@ -1,7 +1,7 @@
 =======
 History
 =======
-Unreleased -- References on one scale: values anchored on another source
+2026.12.24 -- CBH references on one scale, and a source for boron compounds
     * CBH references that a reaction ties to another source's values now count as that
       source's when one source is looked for per element. Before, a set with such a
       value had no common source, so each reference took its own best value: for
@@ -12,8 +12,6 @@ Unreleased -- References on one scale: values anchored on another source
       values published in 2026.12.23 have none and are taken as anchored on the tier-A
       values, which they are.
     * The note about several sources says when they are on one scale.
-
-Unreleased -- Vuori et al.'s W1X-1 values for boron compounds as a curated source
     * ``add-curated`` reads ``vuori2022.csv``, the W1X-1 gas-phase enthalpies of
       formation at 298 K of 108 boron compounds from Vuori, Rautiainen,
       Kolehmainen and Tuononen, Dalton Trans. 51, 15816 (2022), Table 1 (CC-BY
