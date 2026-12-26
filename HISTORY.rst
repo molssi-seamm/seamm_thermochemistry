@@ -1,6 +1,26 @@
 =======
 History
 =======
+2026.12.24 -- CBH references on one scale, and a source for boron compounds
+    * CBH references that a reaction ties to another source's values now count as that
+      source's when one source is looked for per element. Before, a set with such a
+      value had no common source, so each reference took its own best value: for
+      diethylphosphane PH3 came from JANAF (5.40 kJ/mol) beside CH3PH2 from SEAMM's
+      tier-A values, whose PH3 is 7.48, and CBH-1 was 2.08 kJ/mol too high. PH3 is now
+      the tier-A value there. Sets without an anchored value resolve as before.
+    * The anchor is read from the value's derivation in the library. The SEAMM-reaction
+      values published in 2026.12.23 have none and are taken as anchored on the tier-A
+      values, which they are.
+    * The note about several sources says when they are on one scale.
+    * ``add-curated`` reads ``vuori2022.csv``, the W1X-1 gas-phase enthalpies of
+      formation at 298 K of 108 boron compounds from Vuori, Rautiainen,
+      Kolehmainen and Tuononen, Dalton Trans. 51, 15816 (2022), Table 1 (CC-BY
+      4.0), into the source "Vuori-2022" (computed, 2 sigma about 6 kJ/mol).
+    * It ranks behind W4-17 and behind SEAMM's own tier-A values, so ATcT, the
+      experimental sources, W4-17 and tier-A values are used where they exist.
+      Boron had almost no reference values beyond the atom, so CBH could not reach
+      most organoboron compounds.
+
 2026.12.6.2 -- Bugfix: energies are no longer stored without their geometry
     * The geometry table holds one structure per species, charge, multiplicity, level
       and conformer. When a harvested structure was a second one at such a key (a

@@ -17,9 +17,10 @@ the atomic-heat hierarchy adopted for the library on 2026-11-19):
    stored in each library file, so a published library keeps the order it
    was built with.
 4. Computed values, when enabled ("compilations and computed"): W4-17 (0 K
-   only, used only without a 298.15 K value) and the computed layer,
-   ``references-computed.db``. They always come after every experimental
-   value, so a species with one never takes a computed value. W4-17 is
+   only, used only without a 298.15 K value), Vuori et al.'s W1X-1 values for
+   boron compounds (2022) and the computed layer, ``references-computed.db``.
+   They always come after every experimental value, so a species with one
+   never takes a computed value. W4-17 is
    computed (Paul, 2026-11-15), so "compilations" is strictly experimental.
 
 **One source per element.** For each element that ATcT does not have (its
@@ -36,6 +37,17 @@ sources" with the sources named, and a one-line note says so. It never
 blocks. When no single source has them all, each reference takes its
 own best value, with the same label.
 
+**Values anchored on another source.** A computed value can come from a
+reaction whose other species have known heats. It moves one to one with them, so
+it is on the scale of the source they were taken from. When no single source has
+all the references of an element, a value anchored on a source counts as that
+source's: the element takes the first source, in rank order, that has or anchors
+them all. Otherwise a species with a better-ranked value (PH3 in JANAF) would
+take that one beside values on another scale, and the difference between the two
+sources would stay in the reaction. The library states the anchor of a value in
+its derivation (the source of each partner with the element); ``ANCHORED_ON``
+gives it for the sources published without derivations.
+
 The values come back in the layout of an ATcT entry (``dfH0_0K``,
 ``dfH0_298K``, ``uncertainty_298K`` at 95 %, ``id``), with
 ``atct_coefficients`` empty (they have no covariance with ATcT) and the
@@ -47,6 +59,7 @@ import re
 
 from .atct import AmbiguousEntry, MissingEntry
 from .cbh import CBHError
+from .computed import SOURCE as TIER_A
 from .references import LayeredReferences, is_computed, later_source_wins
 
 logger = logging.getLogger(__name__)
@@ -64,6 +77,12 @@ LABELS = (
     "computed references",
     "user references",
 )
+
+#: {source: the source its values are anchored on}, used only for a computed value
+#: with no derivation in the library. The SEAMM-reaction values published in
+#: 2026.12.23 have none, and are all tied to tier-A values. A value anchored on
+#: anything else needs its derivation (ReferenceLibrary.add_derivation).
+ANCHORED_ON = {"SEAMM-reaction": TIER_A}
 
 #: H298 - H0 of the elements' standard states, kJ/mol per formula unit of the
 #: standard state, from CODATA Key Values (Cox, Wagman & Medvedev 1989), and
@@ -280,6 +299,19 @@ class ReferenceResolver:
                 return self._follow_override(candidates, r)
         return chosen
 
+    def _anchor(self, ref, symbol):
+        """The source a computed value is anchored on, for one element: that of
+        the partners with the element in the value's derivation. None when the
+        value is not computed, not anchored, or its partners with the element
+        come from several sources."""
+        if not is_computed(ref):
+            return None
+        partners = ref.get("partners")
+        if partners is None:
+            return ANCHORED_ON.get(ref["source_name"])
+        names = {p["source"] for p in partners if symbol in self._elements(p["smiles"])}
+        return names.pop() if len(names) == 1 else None
+
     def _entry(self, smiles, ref):
         u = ref["total_uncertainty"]
         return {
@@ -350,18 +382,29 @@ class ReferenceResolver:
             for s in group:
                 names = {r["source_name"] for r in cands[s]}
                 sources = names if sources is None else sources & names
+            if not sources:
+                # None has them all: count the values anchored on a source too
+                sources = set.intersection(
+                    *(
+                        {r["source_name"] for r in cands[s]}
+                        | {self._anchor(r, symbol) for r in cands[s]} - {None}
+                        for s in group
+                    )
+                )
             ranked = sorted(
                 {
                     (is_computed(r), r["source_rank"], r["source_name"])
                     for s in group
                     for r in cands[s]
-                    if r["source_name"] in (sources or ())
+                    if r["source_name"] in sources
                 }
             )
             if ranked:
                 source = ranked[0][2]
                 for s in group:
-                    own = [r for r in cands[s] if r["source_name"] == source]
+                    own = [r for r in cands[s] if r["source_name"] == source] or [
+                        r for r in cands[s] if self._anchor(r, symbol) == source
+                    ]
                     # local layer first within the source
                     start = own[0]
                     chosen = self._follow_override(cands[s], start)
@@ -390,14 +433,20 @@ class ReferenceResolver:
 
         # Several sources for one element?
         for symbol, group in uncovered.items():
-            names = sorted({entries[s]["source"] for s in group if s in entries})
+            used = [assigned[s] for s in group if assigned.get(s) is not None]
+            names = sorted({r["source_name"] for r in used})
             if len(names) > 1:
                 several[symbol] = names
+                scales = {self._anchor(r, symbol) or r["source_name"] for r in used}
                 notes.append(
                     f"The references with {symbol} come from several sources: "
                     + ", ".join(names)
-                    + " (one source per element is the aim; the values are "
-                    "used as they are)."
+                    + (
+                        f" (on one scale: the others are anchored on {scales.pop()})."
+                        if len(scales) == 1
+                        else " (one source per element is the aim; the values are "
+                        "used as they are)."
+                    )
                 )
 
         label = self.label(entries, several)

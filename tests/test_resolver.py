@@ -448,3 +448,136 @@ def test_upward_replacement_reason(tmp_path):
     assert entries[P4]["source"] == "CODATA-1989"
     assert "below a third of JANAF-1998" in entries[P4]["override_reason"]
     layers.close()
+
+
+# Computed values anchored on another source ------------------------------------
+
+#: P species of the published libraries (official 2026.12.13, computed 2026.12.23)
+ETPH2, ME2PH = "CCP", "CPC"
+REACTION = "SEAMM-reaction"
+
+
+def _anchored_layers(tmp_path, derivations=None):
+    """PH3 in JANAF and tier A, PCl3 in both, CH3PH2 in tier A only, and two
+    values from reactions tied to tier A. `derivations` is {smiles: the source of
+    its P partner}; without one the library does not state the anchor, as in the
+    computed library 2026.12.23."""
+    from seamm_thermochemistry.computed import LAYER, SOURCE, SOURCE_RANK
+
+    def add(lib, smiles, source, value, u, status):
+        (sid,) = [s["id"] for s in lib.species(smiles)] or [lib.add_species(smiles)]
+        mid = lib.add_measurement(
+            sid, source, dfh_298k=value, uncertainty=u, unc_level="95 %",
+            status=status, citation=f"{source} {smiles}",
+        )  # fmt: skip
+        lib.choose(sid, source)
+        return mid
+
+    lib = R.ReferenceLibrary(tmp_path / "official.db", create=True, layer="official")
+    lib.add_source("JANAF-1998", "evaluated", 10)
+    add(lib, "P", "JANAF-1998", 5.40, 3.4, "measured")
+    add(lib, "ClP(Cl)Cl", "JANAF-1998", -288.7, 10.8, "measured")
+    add(lib, "FP(F)(F)(F)F", "JANAF-1998", -1594.4, 5.8, "measured")
+    lib.close()
+
+    lib = R.ReferenceLibrary(tmp_path / "computed.db", create=True, layer=LAYER)
+    lib.add_source(SOURCE, "computed", SOURCE_RANK)
+    lib.add_source(REACTION, "computed", SOURCE_RANK + 10)
+    add(lib, "P", SOURCE, 7.48, 2.24, "computed")
+    add(lib, "CP", SOURCE, -19.40, 2.24, "computed")
+    add(lib, "ClP(Cl)Cl", SOURCE, -291.52, 3.0, "computed")
+    for smiles, value in ((ETPH2, -37.70), (ME2PH, -56.42)):
+        mid = add(lib, smiles, REACTION, value, 4.7, "computed")
+        if derivations and smiles in derivations:
+            source = derivations[smiles]
+            lib.add_derivation(
+                mid,
+                [
+                    {"target": True, "coefficient": -1},
+                    {"smiles": "C", "coefficient": -1, "source": "ATcT"},
+                    {"smiles": "CP", "coefficient": 1, "source": source},
+                    {"smiles": "CC", "coefficient": 1, "source": "ATcT"},
+                ],
+                0.0,
+            )
+    lib.close()
+    return R.LayeredReferences(
+        tmp_path / "local.db", tmp_path / "official.db", tmp_path / "computed.db"
+    )
+
+
+def _values(entries):
+    return {s: (e["source"], e["dfH0_298K"]) for s, e in entries.items()}
+
+
+def test_anchored_values_share_a_source(tmp_path):
+    """Diethylphosphane, ChemAI job 6251: PH3 and CH3PH2 (CBH-1) with EtPH2 and
+    Me2PH (CBH-2) in one call. PH3 is on the scale of the others in every rung,
+    not JANAF's 5.40, which made CBH-1 2.08 kJ/mol too high."""
+    layers = _anchored_layers(tmp_path)
+    r = RS.ReferenceResolver(FakeATcT(), layers=layers)
+    entries, missing, label, notes = r.resolve(["C", "P", "CP", ETPH2, ME2PH])
+    assert not missing
+    assert _values(entries) == {
+        "C": ("ATcT", -74.5),
+        "P": ("SEAMM-tierA", 7.48),
+        "CP": ("SEAMM-tierA", -19.40),
+        ETPH2: (REACTION, -37.70),
+        ME2PH: (REACTION, -56.42),
+    }
+    # The sources used are still named, and only those
+    assert label == "computed references"
+    (note,) = notes
+    assert "with P come from several sources: SEAMM-reaction, SEAMM-tierA" in note
+    assert "anchored on SEAMM-tierA" in note and "JANAF" not in note
+    # Without CH3PH2 the anchor still decides
+    entries, *_ = r.resolve(["P", ETPH2])
+    assert _values(entries)["P"] == ("SEAMM-tierA", 7.48)
+
+
+def test_sets_without_an_anchored_value_are_unchanged(tmp_path):
+    r = RS.ReferenceResolver(FakeATcT(), layers=_anchored_layers(tmp_path))
+    entries, _, _, notes = r.resolve(["P", "CP"])
+    assert {e["source"] for e in entries.values()} == {"SEAMM-tierA"} and not notes
+    entries, _, label, notes = r.resolve(["P"])
+    assert _values(entries) == {"P": ("JANAF-1998", 5.40)}
+    assert label == "mixed" and not notes
+    # No source has these three: each its own best, as before
+    entries, _, _, notes = r.resolve(["P", "CP", "FP(F)(F)(F)F"])
+    assert _values(entries)["P"] == ("JANAF-1998", 5.40)
+    assert "one source per element is the aim" in notes[0]
+
+
+def test_no_source_has_or_anchors_them_all(tmp_path):
+    """PF5 is only in JANAF, so nothing covers PF5 and EtPH2: each its best."""
+    r = RS.ReferenceResolver(FakeATcT(), layers=_anchored_layers(tmp_path))
+    entries, _, _, notes = r.resolve(["P", ETPH2, "FP(F)(F)(F)F"])
+    assert _values(entries)["P"] == ("JANAF-1998", 5.40)
+    assert "one source per element is the aim" in notes[0]
+
+
+def test_anchored_values_are_not_used_with_compilations(tmp_path):
+    r = RS.ReferenceResolver(
+        FakeATcT(), supplementary="compilations", layers=_anchored_layers(tmp_path)
+    )
+    entries, missing, label, _ = r.resolve(["P", "CP", ETPH2])
+    assert _values(entries) == {"P": ("JANAF-1998", 5.40)}
+    assert sorted(missing) == [ETPH2, "CP"] and label == "mixed"
+
+
+def test_the_derivation_states_the_anchor(tmp_path):
+    """A value's own derivation is used before the default of its source: here
+    EtPH2 is tied to JANAF, so PH3 stays JANAF's beside it."""
+    layers = _anchored_layers(
+        tmp_path, {ETPH2: "JANAF-1998", ME2PH: "SEAMM-tierA"}
+    )  # fmt: skip
+    r = RS.ReferenceResolver(FakeATcT(), layers=layers)
+    entries, _, _, notes = r.resolve(["P", ETPH2])
+    assert _values(entries)["P"] == ("JANAF-1998", 5.40)
+    assert "anchored on JANAF-1998" in notes[0]
+    entries, *_ = r.resolve(["P", ME2PH])
+    assert _values(entries)["P"] == ("SEAMM-tierA", 7.48)
+    # The two are on different scales, so nothing anchors both
+    entries, _, _, notes = r.resolve(["P", ETPH2, ME2PH])
+    assert _values(entries)["P"] == ("JANAF-1998", 5.40)
+    assert "one source per element is the aim" in notes[0]
