@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.references &#8212; SEAMM thermochemistry Plug-in 2026.12.6.2 documentation</title>
+    <title>seamm_thermochemistry.references &#8212; SEAMM thermochemistry Plug-in 2026.12.24 documentation</title>
   
   
   
@@ -25,8 +25,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
@@ -34,12 +34,12 @@
     <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=7dff85a6"></script>
+    <script src="../../_static/documentation_options.js?v=41f216fb"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.6.2" />
+  <meta name="docsearch:version" content="2026.12.24" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1506,6 +1506,29 @@
         <span class="k">return</span> <span class="n">result</span></div>
 
 
+<div class="viewcode-block" id="ReferenceLibrary.partners">
+<a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.references.ReferenceLibrary.partners">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">partners</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">measurement_id</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The species a value was derived from: the partners of its derivation</span>
+<span class="sd">        (:meth:`add_derivation`), without the elements in their reference</span>
+<span class="sd">        states. None when the value has no derivation."""</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_connect</span><span class="p">()</span>
+            <span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="s2">"SELECT reaction FROM derivation WHERE measurement = ?"</span><span class="p">,</span>
+                <span class="p">(</span><span class="n">measurement_id</span><span class="p">,),</span>
+            <span class="p">)</span>
+            <span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">d</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="n">p</span>
+            <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"reaction"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"target"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"element"</span><span class="p">))</span>
+        <span class="p">]</span></div>
+
+
 <div class="viewcode-block" id="ReferenceLibrary.inherited_offset">
 <a class="viewcode-back" href="../../api/seamm_thermochemistry.html#seamm_thermochemistry.references.ReferenceLibrary.inherited_offset">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">inherited_offset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">measurement_id</span><span class="p">):</span>
@@ -1515,17 +1538,12 @@
 <span class="sd">        :attr:`in_atct`) is resolved from ATcT and adds nothing. Returns</span>
 <span class="sd">        (offset, "from ...") or</span>
 <span class="sd">        None when there is no derivation or no partner source has an offset."""</span>
-        <span class="n">db</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connect</span><span class="p">()</span>
-        <span class="n">d</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
-            <span class="s2">"SELECT reaction FROM derivation WHERE measurement = ?"</span><span class="p">,</span> <span class="p">(</span><span class="n">measurement_id</span><span class="p">,)</span>
-        <span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">d</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">partners</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">partners</span><span class="p">(</span><span class="n">measurement_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">partners</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"reaction"</span><span class="p">]):</span>
-            <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"target"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"element"</span><span class="p">):</span>
-                <span class="k">continue</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">partners</span><span class="p">:</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">in_atct</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">in_atct</span><span class="p">(</span>
                 <span class="n">p</span><span class="p">[</span><span class="s2">"smiles"</span><span class="p">],</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"charge"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"multiplicity"</span><span class="p">)</span>
             <span class="p">):</span>
@@ -1829,6 +1847,8 @@
                     <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"computed"</span> <span class="ow">and</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"source_kind"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"computed"</span><span class="p">:</span>
                         <span class="k">continue</span>
                     <span class="n">ref</span><span class="p">[</span><span class="s2">"layer"</span><span class="p">]</span> <span class="o">=</span> <span class="n">name</span>
+                    <span class="k">if</span> <span class="n">is_computed</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
+                        <span class="n">ref</span><span class="p">[</span><span class="s2">"partners"</span><span class="p">]</span> <span class="o">=</span> <span class="n">library</span><span class="o">.</span><span class="n">partners</span><span class="p">(</span><span class="n">ref</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
                     <span class="n">ref</span><span class="p">[</span><span class="s2">"preferred"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
                         <span class="n">best</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"reference_id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">best</span><span class="p">[</span><span class="s2">"reference_id"</span><span class="p">]</span>
                     <span class="p">)</span>
@@ -1987,8 +2007,8 @@
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -2000,7 +2020,7 @@
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
