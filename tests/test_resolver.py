@@ -581,3 +581,140 @@ def test_the_derivation_states_the_anchor(tmp_path):
     entries, _, _, notes = r.resolve(["P", ETPH2, ME2PH])
     assert _values(entries)["P"] == ("JANAF-1998", 5.40)
     assert "one source per element is the aim" in notes[0]
+
+
+# Chains of derivations: P(V) rows from reactions of other such rows ------------
+
+POCL3, PCL3, POH3 = "O=P(Cl)(Cl)Cl", "ClP(Cl)Cl", "OP(O)O"
+MEPCL2, HOPCL2 = "CP(Cl)Cl", "OP(Cl)Cl"
+MEPOCL2, MEPOOH2 = "CP(=O)(Cl)Cl", "CP(=O)(O)O"
+MEPOOHOME, MEPOOET2 = "COP(C)(=O)O", "CCOP(C)(=O)OCC"
+TIER_A = "SEAMM-tierA"
+
+#: {derived species: [(partner, coefficient, source)]}, partners without P from ATcT
+CHAIN = {
+    # one level: POCl3 + MePCl2 -> MePOCl2 + PCl3
+    MEPOCL2: [(POCL3, -1, TIER_A), (MEPCL2, -1, REACTION), (PCL3, 1, TIER_A)],
+    # two: MePOCl2 + P(OH)3 -> MePO(OH)2 + HOPCl2
+    MEPOOH2: [(MEPOCL2, -1, REACTION), (POH3, -1, REACTION), (HOPCL2, 1, REACTION)],
+    # three: MePO(OH)2 + CH3OH -> MePO(OH)(OMe) + H2O
+    MEPOOHOME: [(MEPOOH2, -1, REACTION), ("CO", -1, "ATcT"), ("O", 1, "ATcT")],
+    # four, with MePO(OH)2 reached twice, which is not a cycle (CBH-2)
+    MEPOOET2: [
+        (MEPOOHOME, -2, REACTION),
+        (MEPOOH2, 1, REACTION),
+        ("CCO", -2, "ATcT"),
+        ("CO", 2, "ATcT"),
+    ],
+}
+
+
+def _chain_resolver(tmp_path, chain=CHAIN, absent=()):
+    """POCl3 and PCl3 in JANAF and tier A, and values from reactions: MePCl2,
+    P(OH)3 and HOPCl2 without a derivation, as published, and those of `chain`."""
+    from seamm_thermochemistry.computed import LAYER, SOURCE, SOURCE_RANK
+
+    def add(lib, smiles, source, status):
+        (sid,) = [s["id"] for s in lib.species(smiles)] or [lib.add_species(smiles)]
+        mid = lib.add_measurement(
+            sid, source, dfh_298k=-500.0, uncertainty=5.0, unc_level="95 %",
+            status=status, citation=f"{source} {smiles}",
+        )  # fmt: skip
+        lib.choose(sid, source)
+        return mid
+
+    lib = R.ReferenceLibrary(tmp_path / "official.db", create=True, layer="official")
+    lib.add_source("JANAF-1998", "evaluated", 10)
+    for smiles in (POCL3, PCL3):
+        add(lib, smiles, "JANAF-1998", "measured")
+    lib.close()
+
+    lib = R.ReferenceLibrary(tmp_path / "computed.db", create=True, layer=LAYER)
+    lib.add_source(SOURCE, "computed", SOURCE_RANK)
+    lib.add_source(REACTION, "computed", SOURCE_RANK + 10)
+    for smiles in (POCL3, PCL3):
+        add(lib, smiles, SOURCE, "computed")
+    for smiles in (MEPCL2, POH3, HOPCL2, *chain):
+        if smiles in absent:
+            continue
+        mid = add(lib, smiles, REACTION, "computed")
+        if smiles in chain:
+            partners = [
+                {"smiles": s, "coefficient": c, "source": source}
+                for s, c, source in chain[smiles]
+            ]
+            lib.add_derivation(mid, [{"target": True, "coefficient": 1}, *partners], 0)
+    lib.close()
+    layers = R.LayeredReferences(
+        tmp_path / "local.db", tmp_path / "official.db", tmp_path / "computed.db"
+    )
+    return RS.ReferenceResolver(FakeATcT(), layers=layers)
+
+
+def _anchor(resolver, smiles, symbol="P"):
+    (ref,) = resolver.candidates(smiles)
+    return resolver._anchor(ref, symbol)
+
+
+@pytest.mark.parametrize("smiles", list(CHAIN))
+def test_the_anchor_follows_the_chain(tmp_path, smiles):
+    """Partners from tier A and from reactions tied to it, at any depth, leave a
+    value on tier A's scale, so POCl3 beside it is tier A's, not JANAF's."""
+    r = _chain_resolver(tmp_path)
+    assert _anchor(r, smiles) == TIER_A
+    entries, missing, _, notes = r.resolve([POCL3, smiles])
+    assert not missing
+    assert entries[POCL3]["source"] == TIER_A
+    assert entries[smiles]["source"] == REACTION
+    assert "anchored on SEAMM-tierA" in notes[0]
+
+
+def test_a_chain_that_ends_at_two_sources_has_no_anchor(tmp_path):
+    """MePOCl2 with JANAF's POCl3 is on two scales, and so is all made from it."""
+    chain = dict(CHAIN)
+    chain[MEPOCL2] = [
+        (POCL3, -1, "JANAF-1998"),
+        (MEPCL2, -1, REACTION),
+        (PCL3, 1, TIER_A),
+    ]
+    r = _chain_resolver(tmp_path, chain)
+    for smiles in chain:
+        assert _anchor(r, smiles) is None
+    entries, _, _, notes = r.resolve([POCL3, MEPOOH2])
+    assert entries[POCL3]["source"] == "JANAF-1998"
+    assert "one source per element is the aim" in notes[0]
+
+
+def test_a_chain_can_end_at_an_experimental_source(tmp_path):
+    """Every P partner of the first step from JANAF: the chain ends there."""
+    chain = {
+        MEPOCL2: [(POCL3, -1, "JANAF-1998"), (PCL3, 1, "JANAF-1998")],
+        MEPOOHOME: [(MEPOCL2, -1, REACTION)],
+    }
+    r = _chain_resolver(tmp_path, chain)
+    assert _anchor(r, MEPOOHOME) == "JANAF-1998"
+
+
+def test_a_cycle_of_derivations_has_no_anchor(tmp_path):
+    chain = {
+        MEPOCL2: [(MEPOOH2, -1, REACTION), (POCL3, -1, TIER_A)],
+        MEPOOH2: [(MEPOCL2, -1, REACTION)],
+        MEPOOHOME: [(MEPOOHOME, -1, REACTION)],
+    }
+    r = _chain_resolver(tmp_path, chain)
+    for smiles in chain:
+        assert _anchor(r, smiles) is None
+
+
+def test_a_partner_missing_from_the_libraries(tmp_path):
+    """The anchor of a reaction value that is not there cannot be told."""
+    r = _chain_resolver(tmp_path, absent=(MEPCL2,))
+    assert _anchor(r, MEPOCL2) is None
+    assert _anchor(r, MEPOOH2) is None
+
+
+def test_the_anchor_is_per_element(tmp_path):
+    """Partners without the element do not count, and a value from none with it is
+    on its own source's scale."""
+    r = _chain_resolver(tmp_path, {MEPOCL2: [("CO", -1, "ATcT")]})
+    assert _anchor(r, MEPOCL2) == REACTION

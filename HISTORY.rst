@@ -1,6 +1,16 @@
 =======
 History
 =======
+2026.12.29 -- Bugfix: the anchor of a CBH reference follows its chain of derivations
+    * A reference from a reaction whose other species come from reactions themselves is
+      now on the scale of the source at the end of the chain. Before, only the first
+      step was read, so CH3P(O)Cl2 from POCl3 (tier A) and CH3PCl2 (from a reaction
+      tied to tier A) had no anchor, and PH3 or POCl3 beside it came from JANAF.
+    * A value whose chain ends at different sources is still anchored on none, and so
+      is one whose derivations form a circle or name a reaction value that is not in
+      the libraries.
+    * Nothing changes with the published libraries, which have no such chains.
+
 2026.12.24 -- CBH references on one scale, and a source for boron compounds
     * CBH references that a reaction ties to another source's values now count as that
       source's when one source is looked for per element. Before, a set with such a

@@ -45,8 +45,10 @@ source's: the element takes the first source, in rank order, that has or anchors
 them all. Otherwise a species with a better-ranked value (PH3 in JANAF) would
 take that one beside values on another scale, and the difference between the two
 sources would stay in the reaction. The library states the anchor of a value in
-its derivation (the source of each partner with the element); ``ANCHORED_ON``
-gives it for the sources published without derivations.
+its derivation (the source of each partner with the element). A partner can
+itself come from a reaction, so the chain of derivations is followed to its end;
+a value whose partners end at different sources is anchored on none.
+``ANCHORED_ON`` gives the anchor for the sources published without derivations.
 
 The values come back in the layout of an ATcT entry (``dfH0_0K``,
 ``dfH0_298K``, ``uncertainty_298K`` at 95 %, ``id``), with
@@ -300,17 +302,59 @@ class ReferenceResolver:
         return chosen
 
     def _anchor(self, ref, symbol):
-        """The source a computed value is anchored on, for one element: that of
-        the partners with the element in the value's derivation. None when the
-        value is not computed, not anchored, or its partners with the element
-        come from several sources."""
+        """The source a computed value is anchored on, for one element: the one
+        at the end of the chain of derivations through the partners with the
+        element. None when the value is not computed or not anchored, or when
+        its partners lead to several sources."""
         if not is_computed(ref):
             return None
-        partners = ref.get("partners")
-        if partners is None:
-            return ANCHORED_ON.get(ref["source_name"])
-        names = {p["source"] for p in partners if symbol in self._elements(p["smiles"])}
-        return names.pop() if len(names) == 1 else None
+        scales = self._scales(ref, symbol)
+        return scales.pop() if len(scales) == 1 else None
+
+    def _scales(self, ref, symbol, above=()):
+        """The sources whose scale a value is on, for one element: its own for an
+        experimental value or one that comes from no species with the element,
+        otherwise those of the partners with the element, each followed through
+        its own derivation. None is among them when a partner's cannot be told.
+        `above` is the chain of values that led here, the guard against cycles."""
+        source = ref["source_name"]
+        if not is_computed(ref):
+            return {source}
+        if ref.get("partners") is None:
+            return {ANCHORED_ON.get(source, source)}
+        partners = [p for p in ref["partners"] if symbol in self._elements(p["smiles"])]
+        if not partners:
+            return {source}
+        key = (ref["layer"], ref["reference_id"])
+        if key in above:
+            return {None}
+        scales = set()
+        for p in partners:
+            value = self._partner(p, ref["layer"])
+            if value is not None:
+                scales |= self._scales(value, symbol, (*above, key))
+            elif p["source"] in ANCHORED_ON:
+                scales.add(None)  # not in the libraries, so its anchor is unknown
+            else:
+                scales.add(p["source"])
+        return scales
+
+    def _partner(self, partner, layer):
+        """The library's value for a derivation's partner, from the source the
+        derivation names: that of the same layer first. None if there is none
+        (one from ATcT, for instance)."""
+        values = [
+            r
+            for r in self.layers.candidates(
+                partner["smiles"],
+                partner.get("charge", 0),
+                partner.get("multiplicity"),
+                include_held=True,
+            )
+            if r["source_name"] == partner["source"]
+        ]
+        same = [r for r in values if r["layer"] == layer]
+        return (same or values or [None])[0]
 
     def _entry(self, smiles, ref):
         u = ref["total_uncertainty"]
