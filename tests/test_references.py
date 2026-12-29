@@ -258,6 +258,85 @@ def test_derivation_check_catches_janaf_tabulated_pcl5(lib):
     assert problems[0]["recomputed"] == pytest.approx(-376.08)
 
 
+class _ATcT:
+    """ATcT with methanol and water only."""
+
+    values = {"CO": -200.7, "O": -241.8}
+
+    def lookup(self, smiles, *, charge=0, multiplicity=None):
+        from seamm_thermochemistry.atct import MissingEntry
+
+        if smiles not in self.values or charge != 0:
+            raise MissingEntry(smiles)
+        return {"dfH0_298K": self.values[smiles]}
+
+
+def _methyl_ester(lib, value, alcohol="CO"):
+    """MePO(OH)2 + CH3OH -> MePO(OH)(OMe) + H2O, ΔrH = -5, the alcohol and the
+    water from ATcT: -800 - 200.7 + 241.8 - 5 = -763.9."""
+    lib.add_source("SEAMM-reaction", "computed", 100)
+
+    def add(smiles, dfh):
+        sid = lib.add_species(smiles)
+        m = lib.add_measurement(
+            sid, "SEAMM-reaction", dfh_298k=dfh, uncertainty=2.0, unc_level="95 %",
+            status="computed", citation="test",
+        )  # fmt: skip
+        lib.choose(sid, "SEAMM-reaction")
+        return m
+
+    add("CP(=O)(O)O", -800.0)
+    lib.add_derivation(
+        add("COP(C)(=O)O", value),
+        [
+            {"target": True, "coefficient": 1},
+            {"smiles": "CP(=O)(O)O", "source": "SEAMM-reaction", "coefficient": -1},
+            {"smiles": alcohol, "source": "ATcT", "coefficient": -1},
+            {"smiles": "O", "source": "ATcT", "coefficient": 1},
+        ],
+        -5.0,
+    )
+
+
+def test_derivation_check_with_atct_partners(lib, monkeypatch):
+    """The partners from ATcT are looked up there: in the tables given, or in
+    those installed."""
+    _methyl_ester(lib, -763.9)
+    assert lib.check(_ATcT()) == []
+    monkeypatch.setattr("seamm_thermochemistry.atct.ATcT", _ATcT)
+    assert lib.check() == []
+
+
+def test_derivation_check_catches_a_wrong_value_with_atct_partners(lib):
+    _methyl_ester(lib, -773.9)
+    (problem,) = lib.check(_ATcT())
+    assert problem["recomputed"] == pytest.approx(-763.9)
+    assert "its derivation gives -763.90" in problem["problem"]
+
+
+def test_derivation_check_says_what_it_cannot_check(lib, monkeypatch):
+    _methyl_ester(lib, -763.9, alcohol="CCO")
+    (problem,) = lib.check(_ATcT())
+    assert problem["problem"] == "not checked: no value for CCO (ATcT)"
+
+    def not_installed():
+        raise FileNotFoundError
+
+    monkeypatch.setattr("seamm_thermochemistry.atct.ATcT", not_installed)
+    (problem,) = lib.check()
+    assert problem["problem"].startswith("not checked: no value for CCO (ATcT), O (")
+    assert problem["problem"].endswith("; the ATcT tables are not installed")
+
+
+def test_derivation_check_reads_atct_only_when_needed(lib, monkeypatch):
+    def fail():
+        raise AssertionError("ATcT was read")
+
+    monkeypatch.setattr("seamm_thermochemistry.atct.ATcT", fail)
+    _pcl5(lib, -376.08)
+    assert lib.check() == []
+
+
 def test_derived_value_without_derivation_is_a_problem(lib):
     sid = lib.add_species("O=P(Cl)(Cl)Cl", formula="Cl3OP")
     lib.add_measurement(

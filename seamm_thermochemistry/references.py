@@ -1145,7 +1145,22 @@ class ReferenceLibrary:
         db.commit()
         return cursor.lastrowid
 
-    def _partner_value(self, partner):
+    def _partner_value(self, partner, atct=None):
+        """ΔfH(298.15 K) of a derivation's partner: ATcT's from `atct`, any
+        other source's from this library. None if it is not there."""
+        if partner["source"] == "ATcT":
+            from .atct import ATcTError
+
+            if atct is None:
+                return None
+            try:
+                return atct.lookup(
+                    partner["smiles"],
+                    charge=partner.get("charge", 0),
+                    multiplicity=partner.get("multiplicity"),
+                )["dfH0_298K"]
+            except ATcTError:
+                return None
         for row in self.species(
             partner["smiles"], partner.get("charge", 0), partner.get("multiplicity")
         ):
@@ -1154,14 +1169,20 @@ class ReferenceLibrary:
                     return ref["dfh_298k"]
         return None
 
-    def check(self):
+    def check(self, atct=None):
         """Check every value with a derivation against its partners' current
         values, and that every derived value has a derivation.
+
+        The partners from ATcT are taken from `atct`, by default the version
+        installed, which is read only when there is such a partner. A value
+        with a partner that is not found cannot be checked, which is a
+        problem too: it says "not checked".
 
         Returns a list of problems (dicts with ``measurement``, ``smiles``
         and ``problem``); empty when all is well."""
         db = self._connect()
         problems = []
+        no_atct = None
         for m in db.execute(
             "SELECT m.*, sp.smiles FROM measurement m "
             "JOIN species sp ON sp.id = m.species WHERE m.status = 'derived' "
@@ -1190,17 +1211,27 @@ class ReferenceLibrary:
                     continue
                 if p.get("element"):
                     continue
-                value = self._partner_value(p)
+                if p["source"] == "ATcT" and atct is None and no_atct is None:
+                    from .atct import ATcT
+
+                    try:
+                        atct = ATcT()
+                    except FileNotFoundError:
+                        no_atct = "; the ATcT tables are not installed"
+                value = self._partner_value(p, atct)
                 if value is None:
                     missing.append(f"{p['smiles']} ({p['source']})")
                     continue
                 total -= p["coefficient"] * value
             if missing:
+                missing_text = ", ".join(missing)
                 problems.append(
                     {
                         "measurement": m["id"],
                         "smiles": m["smiles"],
-                        "problem": "no value for " + ", ".join(missing),
+                        "problem": "not checked: no value for "
+                        + missing_text
+                        + (no_atct if no_atct and "(ATcT)" in missing_text else ""),
                     }
                 )
                 continue
