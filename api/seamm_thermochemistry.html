@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>seamm_thermochemistry package &#8212; SEAMM thermochemistry Plug-in 2026.12.24 documentation</title>
+    <title>seamm_thermochemistry package &#8212; SEAMM thermochemistry Plug-in 2026.12.29 documentation</title>
   
   
   
@@ -25,22 +25,22 @@
     </style>
   </noscript>
   
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+  
+  <link href="../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
   
-  <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+  
+  <script defer src="../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=41f216fb"></script>
+    <script src="../_static/documentation_options.js?v=3a68bb4a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -55,7 +55,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.24" />
+  <meta name="docsearch:version" content="2026.12.29" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -77,7 +77,8 @@
   
   
   
-  <dialog id="pst-search-dialog">
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
     
 <form class="bd-search d-flex align-items-center"
       action="../search.html"
@@ -92,7 +93,7 @@
          autocorrect="off"
          autocapitalize="off"
          spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
 </form>
   </dialog>
 
@@ -190,10 +191,10 @@
         <div class="navbar-item navbar-persistent--container">
           
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
         </div>
       
@@ -246,10 +247,10 @@
   
     <div class="navbar-persistent--mobile">
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
     </div>
   
@@ -543,7 +544,7 @@ stereo-free index), so that the caller can see them.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="seamm_thermochemistry.atct.ATcT.covariance">
-<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.24</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.ATcT.covariance" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.29</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.ATcT.covariance" title="Link to this definition">#</a></dt>
 <dd><p>The covariance matrix (kJ²/mol², 95 % scale, 298.15 K) for the
 given ATcT IDs, in the order given.</p>
 <p>A cached block that contains every ID is used; otherwise the block is
@@ -560,7 +561,7 @@ request fails; callers then fall back to independent uncertainties.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="seamm_thermochemistry.atct.ATcT.fetch_covariance">
-<span class="sig-name descname"><span class="pre">fetch_covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.24</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.fetch_covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.ATcT.fetch_covariance" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">fetch_covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.29</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.fetch_covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.ATcT.fetch_covariance" title="Link to this definition">#</a></dt>
 <dd><p>Fetch and cache the covariance block for <cite>ids</cite>.</p>
 </dd></dl>
 
@@ -751,7 +752,7 @@ configuration is kept. Returns None if RDKit cannot parse the SMILES.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="seamm_thermochemistry.atct.download_all">
-<span class="sig-prename descclassname"><span class="pre">seamm_thermochemistry.atct.</span></span><span class="sig-name descname"><span class="pre">download_all</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.24</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exist_ok</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#download_all"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.download_all" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">seamm_thermochemistry.atct.</span></span><span class="sig-name descname"><span class="pre">download_all</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.29</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exist_ok</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#download_all"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.atct.download_all" title="Link to this definition">#</a></dt>
 <dd><p>Download <code class="docutils literal notranslate"><span class="pre">/all/</span></code> into <code class="docutils literal notranslate"><span class="pre">&lt;base&gt;/&lt;version&gt;/atct_all.json</span></code> and write its
 metadata. An existing version is never overwritten: with <cite>exist_ok</cite> that is
 not an error (e.g. an installer’s update, or two jobs fetching the same
@@ -3936,8 +3937,10 @@ source’s: the element takes the first source, in rank order, that has or ancho
 them all. Otherwise a species with a better-ranked value (PH3 in JANAF) would
 take that one beside values on another scale, and the difference between the two
 sources would stay in the reaction. The library states the anchor of a value in
-its derivation (the source of each partner with the element); <code class="docutils literal notranslate"><span class="pre">ANCHORED_ON</span></code>
-gives it for the sources published without derivations.</p>
+its derivation (the source of each partner with the element). A partner can
+itself come from a reaction, so the chain of derivations is followed to its end;
+a value whose partners end at different sources is anchored on none.
+<code class="docutils literal notranslate"><span class="pre">ANCHORED_ON</span></code> gives the anchor for the sources published without derivations.</p>
 <p>The values come back in the layout of an ATcT entry (<code class="docutils literal notranslate"><span class="pre">dfH0_0K</span></code>,
 <code class="docutils literal notranslate"><span class="pre">dfH0_298K</span></code>, <code class="docutils literal notranslate"><span class="pre">uncertainty_298K</span></code> at 95 %, <code class="docutils literal notranslate"><span class="pre">id</span></code>), with
 <code class="docutils literal notranslate"><span class="pre">atct_coefficients</span></code> empty (they have no covariance with ATcT) and the
@@ -4582,7 +4585,7 @@ stereo-free index), so that the caller can see them.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="seamm_thermochemistry.ATcT.covariance">
-<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.24</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.ATcT.covariance" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fetch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.29</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.ATcT.covariance" title="Link to this definition">#</a></dt>
 <dd><p>The covariance matrix (kJ²/mol², 95 % scale, 298.15 K) for the
 given ATcT IDs, in the order given.</p>
 <p>A cached block that contains every ID is used; otherwise the block is
@@ -4599,7 +4602,7 @@ request fails; callers then fall back to independent uncertainties.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="seamm_thermochemistry.ATcT.fetch_covariance">
-<span class="sig-name descname"><span class="pre">fetch_covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.24</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.fetch_covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.ATcT.fetch_covariance" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">fetch_covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ids</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'SEAMM-thermochemistry/2026.12.29</span> <span class="pre">(+https://molssi-seamm.github.io;</span> <span class="pre">contact</span> <span class="pre">seamm&#64;molssi.org)'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/seamm_thermochemistry/atct.html#ATcT.fetch_covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#seamm_thermochemistry.ATcT.fetch_covariance" title="Link to this definition">#</a></dt>
 <dd><p>Fetch and cache the covariance block for <cite>ids</cite>.</p>
 </dd></dl>
 
@@ -6602,9 +6605,9 @@ table has none for it.</p>
     </div>
   </div>
   
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+  
+  <script defer src="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -6616,7 +6619,7 @@ table has none for it.</p>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
 </p></div>
       
     </div>

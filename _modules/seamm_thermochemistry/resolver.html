@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>seamm_thermochemistry.resolver &#8212; SEAMM thermochemistry Plug-in 2026.12.24 documentation</title>
+    <title>seamm_thermochemistry.resolver &#8212; SEAMM thermochemistry Plug-in 2026.12.29 documentation</title>
   
   
   
@@ -24,22 +24,22 @@
     </style>
   </noscript>
   
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+  
+  <link href="../../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
 
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
   
-  <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+  
+  <script defer src="../../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../_static/documentation_options.js?v=41f216fb"></script>
+    <script src="../../_static/documentation_options.js?v=3a68bb4a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -52,7 +52,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2026.12.24" />
+  <meta name="docsearch:version" content="2026.12.29" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -74,7 +74,8 @@
   
   
   
-  <dialog id="pst-search-dialog">
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
     
 <form class="bd-search d-flex align-items-center"
       action="../../search.html"
@@ -89,7 +90,7 @@
          autocorrect="off"
          autocapitalize="off"
          spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
 </form>
   </dialog>
 
@@ -187,10 +188,10 @@
         <div class="navbar-item navbar-persistent--container">
           
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
         </div>
       
@@ -243,10 +244,10 @@
   
     <div class="navbar-persistent--mobile">
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
     </div>
   
@@ -472,8 +473,10 @@
 <span class="sd">them all. Otherwise a species with a better-ranked value (PH3 in JANAF) would</span>
 <span class="sd">take that one beside values on another scale, and the difference between the two</span>
 <span class="sd">sources would stay in the reaction. The library states the anchor of a value in</span>
-<span class="sd">its derivation (the source of each partner with the element); ``ANCHORED_ON``</span>
-<span class="sd">gives it for the sources published without derivations.</span>
+<span class="sd">its derivation (the source of each partner with the element). A partner can</span>
+<span class="sd">itself come from a reaction, so the chain of derivations is followed to its end;</span>
+<span class="sd">a value whose partners end at different sources is anchored on none.</span>
+<span class="sd">``ANCHORED_ON`` gives the anchor for the sources published without derivations.</span>
 
 <span class="sd">The values come back in the layout of an ATcT entry (``dfH0_0K``,</span>
 <span class="sd">``dfH0_298K``, ``uncertainty_298K`` at 95 %, ``id``), with</span>
@@ -747,17 +750,59 @@
         <span class="k">return</span> <span class="n">chosen</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_anchor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">symbol</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""The source a computed value is anchored on, for one element: that of</span>
-<span class="sd">        the partners with the element in the value's derivation. None when the</span>
-<span class="sd">        value is not computed, not anchored, or its partners with the element</span>
-<span class="sd">        come from several sources."""</span>
+<span class="w">        </span><span class="sd">"""The source a computed value is anchored on, for one element: the one</span>
+<span class="sd">        at the end of the chain of derivations through the partners with the</span>
+<span class="sd">        element. None when the value is not computed or not anchored, or when</span>
+<span class="sd">        its partners lead to several sources."""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">is_computed</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">None</span>
-        <span class="n">partners</span> <span class="o">=</span> <span class="n">ref</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"partners"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">partners</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">ANCHORED_ON</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">ref</span><span class="p">[</span><span class="s2">"source_name"</span><span class="p">])</span>
-        <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">p</span><span class="p">[</span><span class="s2">"source"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">partners</span> <span class="k">if</span> <span class="n">symbol</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"smiles"</span><span class="p">])}</span>
-        <span class="k">return</span> <span class="n">names</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">scales</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scales</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">symbol</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">scales</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">scales</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_scales</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">symbol</span><span class="p">,</span> <span class="n">above</span><span class="o">=</span><span class="p">()):</span>
+<span class="w">        </span><span class="sd">"""The sources whose scale a value is on, for one element: its own for an</span>
+<span class="sd">        experimental value or one that comes from no species with the element,</span>
+<span class="sd">        otherwise those of the partners with the element, each followed through</span>
+<span class="sd">        its own derivation. None is among them when a partner's cannot be told.</span>
+<span class="sd">        `above` is the chain of values that led here, the guard against cycles."""</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"source_name"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_computed</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{</span><span class="n">source</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"partners"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="n">ANCHORED_ON</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">source</span><span class="p">)}</span>
+        <span class="n">partners</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"partners"</span><span class="p">]</span> <span class="k">if</span> <span class="n">symbol</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"smiles"</span><span class="p">])]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">partners</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="n">source</span><span class="p">}</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">ref</span><span class="p">[</span><span class="s2">"layer"</span><span class="p">],</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"reference_id"</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">above</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="kc">None</span><span class="p">}</span>
+        <span class="n">scales</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">partners</span><span class="p">:</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_partner</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"layer"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">scales</span> <span class="o">|=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scales</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">symbol</span><span class="p">,</span> <span class="p">(</span><span class="o">*</span><span class="n">above</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+            <span class="k">elif</span> <span class="n">p</span><span class="p">[</span><span class="s2">"source"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">ANCHORED_ON</span><span class="p">:</span>
+                <span class="n">scales</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># not in the libraries, so its anchor is unknown</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">scales</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"source"</span><span class="p">])</span>
+        <span class="k">return</span> <span class="n">scales</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_partner</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">partner</span><span class="p">,</span> <span class="n">layer</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The library's value for a derivation's partner, from the source the</span>
+<span class="sd">        derivation names: that of the same layer first. None if there is none</span>
+<span class="sd">        (one from ATcT, for instance)."""</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">r</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="o">.</span><span class="n">candidates</span><span class="p">(</span>
+                <span class="n">partner</span><span class="p">[</span><span class="s2">"smiles"</span><span class="p">],</span>
+                <span class="n">partner</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"charge"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+                <span class="n">partner</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"multiplicity"</span><span class="p">),</span>
+                <span class="n">include_held</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"source_name"</span><span class="p">]</span> <span class="o">==</span> <span class="n">partner</span><span class="p">[</span><span class="s2">"source"</span><span class="p">]</span>
+        <span class="p">]</span>
+        <span class="n">same</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">values</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"layer"</span><span class="p">]</span> <span class="o">==</span> <span class="n">layer</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">same</span> <span class="ow">or</span> <span class="n">values</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_entry</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">smiles</span><span class="p">,</span> <span class="n">ref</span><span class="p">):</span>
         <span class="n">u</span> <span class="o">=</span> <span class="n">ref</span><span class="p">[</span><span class="s2">"total_uncertainty"</span><span class="p">]</span>
@@ -971,9 +1016,9 @@
     </div>
   </div>
   
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+  
+  <script defer src="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -985,7 +1030,7 @@
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
 </p></div>
       
     </div>
