@@ -1,6 +1,14 @@
 =======
 History
 =======
+2026.12.29.1 -- Bugfix: the reference library's check reads ATcT partners
+    * ``seamm-thermochemistry-references check`` recomputes each derived value from its
+      reaction. A species of the reaction taken from ATcT was looked for in the library
+      file, where it never is, so the value was reported as a problem and was not
+      checked. ATcT's values now come from the installed ATcT tables.
+    * A value that still cannot be checked says "not checked" and why.
+    * CBH results and the libraries do not change.
+
 2026.12.29 -- Bugfix: the anchor of a CBH reference follows its chain of derivations
     * A reference from a reaction whose other species come from reactions themselves is
       now on the scale of the source at the end of the chain. Before, only the first
